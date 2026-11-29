@@ -161,7 +161,7 @@ std::shared_ptr<query::Query> HyperDHT::lookup_and_unannounce_target(
 std::shared_ptr<query::Query> HyperDHT::lookup_and_unannounce_target(
     const routing::NodeId& target, const noise::Keypair& keypair,
     query::OnReplyCallback on_reply, query::OnDoneCallback on_done,
-    const std::vector<dht_ops::SeedNode>* seed_nodes) {
+    const std::vector<dht_ops::SeedNode>* seed_nodes, bool only_closest_nodes, int retries) {
     ensure_bound();
 
     unlink_local_announcement(target, keypair.public_key);
@@ -170,7 +170,7 @@ std::shared_ptr<query::Query> HyperDHT::lookup_and_unannounce_target(
         *socket_, target, keypair,
         std::move(on_reply),
         /*user_commit=*/nullptr,  // plain unannounce → noop commit (JS)
-        std::move(on_done), seed_nodes);
+        std::move(on_done), seed_nodes, only_closest_nodes, retries);
 }
 
 // ---------------------------------------------------------------------------

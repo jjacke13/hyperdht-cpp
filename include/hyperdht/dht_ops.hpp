@@ -166,7 +166,8 @@ std::shared_ptr<query::Query> lookup_and_unannounce(
     rpc::RpcSocket& socket, const routing::NodeId& target,
     const noise::Keypair& keypair, query::OnReplyCallback on_reply,
     query::OnCommitCallback user_commit, query::OnDoneCallback on_done,
-    const std::vector<SeedNode>* seed_nodes);
+    const std::vector<SeedNode>* seed_nodes,
+    bool only_closest_nodes = false, int retries = query::QUERY_RETRIES);
 
 // ---------------------------------------------------------------------------
 // immutablePut — store a value at target = BLAKE2b(value)

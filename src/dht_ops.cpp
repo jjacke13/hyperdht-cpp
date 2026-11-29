@@ -287,8 +287,10 @@ std::shared_ptr<query::Query> lookup_and_unannounce(
     rpc::RpcSocket& socket, const routing::NodeId& target,
     const noise::Keypair& keypair, query::OnReplyCallback on_reply,
     query::OnCommitCallback user_commit, query::OnDoneCallback on_done,
-    const std::vector<SeedNode>* seed_nodes) {
+    const std::vector<SeedNode>* seed_nodes, bool only_closest_nodes, int retries) {
     auto q = query::Query::create(socket, target, messages::CMD_LOOKUP);
+    q->set_only_closest_nodes(only_closest_nodes);
+    q->set_retries(retries);
 
     // Shared state: in-flight UNANNOUNCE requests + commits deferred until they
     // settle. Mirrors JS `unannounces` array + `await Promise.all(unannounces)`.
@@ -383,7 +385,7 @@ std::shared_ptr<query::Query> lookup_and_unannounce(
     if (seed_nodes) {
         for (const auto& seed : *seed_nodes) q->add_seed_node(seed.id, seed.addr);
     }
-    add_default_bootstrap(*q, socket);
+    if (!only_closest_nodes) add_default_bootstrap(*q, socket);
     q->start();
     return q;
 }

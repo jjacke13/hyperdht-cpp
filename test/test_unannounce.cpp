@@ -595,7 +595,11 @@ TEST_P(SignedDiscoverySeeds, VisitsSeedOutsideRoutingTable) {
 
         auto seed_handlers = std::make_unique<RpcHandlers>(seed);
         auto fallback_handlers = std::make_unique<RpcHandlers>(fallback);
-        fallback_handlers->install();
+        int fallback_lookups = 0;
+        fallback.on_request([&](const Request& request) {
+            if (request.command == CMD_LOOKUP) ++fallback_lookups;
+            fallback_handlers->handle(request);
+        });
         int lookups = 0;
         seed.on_request([&](const Request& request) {
             if (request.command == CMD_LOOKUP) ++lookups;
@@ -614,8 +618,17 @@ TEST_P(SignedDiscoverySeeds, VisitsSeedOutsideRoutingTable) {
         };
 
         const int operation = GetParam();
-        auto query = operation == 2
-            ? dht_ops::lookup_and_unannounce(client, target, keypair, {}, {}, done, &seeds)
+        if (operation == 3) {
+            dht_messages::PeerRecord peer;
+            peer.public_key = keypair.public_key;
+            announce::PeerAnnouncement record;
+            record.public_key = keypair.public_key;
+            record.value = dht_messages::encode_peer_record(peer);
+            seed_handlers->store().put(target, record);
+        }
+        auto query = operation >= 2
+            ? dht_ops::lookup_and_unannounce(client, target, keypair, {}, {}, done,
+                                             &seeds, operation == 3)
             : dht_ops::announce(client, target, keypair, {}, 0, {}, done,
                                  operation == 1 ? &keypair : nullptr, &seeds);
 
@@ -623,6 +636,10 @@ TEST_P(SignedDiscoverySeeds, VisitsSeedOutsideRoutingTable) {
         while (!completed && uv_now(&loop) < deadline) uv_run(&loop, UV_RUN_NOWAIT);
         EXPECT_TRUE(completed);
         EXPECT_EQ(lookups, 1);
+        if (operation == 3) {
+            EXPECT_EQ(fallback_lookups, 0);
+            EXPECT_TRUE(seed_handlers->store().get(target).empty());
+        }
         if (!completed) query->destroy();
         seed_handlers.reset();
         fallback_handlers.reset();
@@ -635,7 +652,7 @@ TEST_P(SignedDiscoverySeeds, VisitsSeedOutsideRoutingTable) {
 }
 
 INSTANTIATE_TEST_SUITE_P(AnnounceClearAndUnannounce, SignedDiscoverySeeds,
-                         testing::Range(0, 3));
+                         testing::Range(0, 4));
 
 class CUnannounceTarget : public ::testing::TestWithParam<int> {};
 

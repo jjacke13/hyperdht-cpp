@@ -745,7 +745,8 @@ public:
     std::shared_ptr<query::Query> lookup_and_unannounce_target(
         const routing::NodeId& target, const noise::Keypair& keypair,
         query::OnReplyCallback on_reply, query::OnDoneCallback on_done,
-        const std::vector<dht_ops::SeedNode>* seed_nodes);
+        const std::vector<dht_ops::SeedNode>* seed_nodes,
+        bool only_closest_nodes = false, int retries = query::QUERY_RETRIES);
 
     // B1: Standalone unannounce (JS: dht.unannounce — hyperdht/index.js:240-242)
     // Convenience wrapper: runs lookup_and_unannounce, ignores per-reply.

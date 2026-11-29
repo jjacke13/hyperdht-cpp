@@ -16,6 +16,7 @@ from hyperdht._ffi import (
     HOLEPUNCH_CB,
     LOG_CB,
     Keypair as _Keypair,
+    _server_set_holepunch_enabled as _set_holepunch_enabled,
     lib as _lib,
 )
 
@@ -103,6 +104,12 @@ class Server:
 
         self._callbacks.append(cb)
         _lib.hyperdht_server_set_firewall_async(self._handle, cb, None)
+
+    def set_holepunch_enabled(self, enabled: bool) -> None:
+        """Set whether new sessions may holepunch. Defaults to enabled."""
+        if _set_holepunch_enabled is None:
+            raise RuntimeError("native library does not support the server holepunch switch")
+        _set_holepunch_enabled(self._handle, int(bool(enabled)))
 
     def set_holepunch(self, callback: Callable) -> None:
         """Set holepunch veto. Return True to reject, False to allow.

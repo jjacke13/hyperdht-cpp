@@ -309,6 +309,12 @@ lib.hyperdht_server_set_holepunch.argtypes = [
     ctypes.c_void_p, HOLEPUNCH_CB, ctypes.c_void_p]
 lib.hyperdht_server_set_holepunch.restype = None
 
+# The optional server switch was added after the veto callback API.
+_server_set_holepunch_enabled = getattr(lib, "hyperdht_server_set_holepunch_enabled", None)
+if _server_set_holepunch_enabled is not None:
+    _server_set_holepunch_enabled.argtypes = [ctypes.c_void_p, ctypes.c_int]
+    _server_set_holepunch_enabled.restype = None
+
 lib.hyperdht_server_suspend.argtypes = [ctypes.c_void_p]
 lib.hyperdht_server_suspend.restype = None
 

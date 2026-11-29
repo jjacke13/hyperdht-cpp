@@ -70,7 +70,8 @@ Last updated: 2026-11-11 (bootstrap sample bounds).
 - **2026-11-09 native lookup query controls:** additive C++ lookup overloads
   on HyperDHT and dht_ops expose copied seeds, request retries and
   onlyClosestNodes before dispatch, matching JS lookup options. Original calls
-  retain generic retries and ordinary discovery. Both paths share record
+  retain generic retries and ordinary discovery. Kotlin exposes exact-topic
+  lookup through the existing JNI bridge. Both native paths share record
   validation; C API, wrappers and layouts are unchanged.
 
 - **2026-11-08 native findPeer query controls:** additive C++ overloads for

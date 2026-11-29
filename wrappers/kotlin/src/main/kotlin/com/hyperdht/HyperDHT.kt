@@ -215,17 +215,27 @@ class HyperDHT(
     /** Find a peer by public key. Replies arrive on the DHT loop thread. */
     suspend fun findPeer(publicKey: ByteArray, onReply: PeerCallback? = null) {
         require(publicKey.size == 32) { "Public key must be 32 bytes" }
-        findPeerQuery(publicKey, onReply, exactTarget = false)
+        peerQuery("findPeer", publicKey, onReply, Native::findPeer)
     }
 
     /** Find a peer by an already-computed target, equivalent to JS hash: false. */
     suspend fun findPeerTarget(target: ByteArray, onReply: PeerCallback? = null) {
         require(target.size == 32) { "Target must be 32 bytes" }
-        findPeerQuery(target, onReply, exactTarget = true)
+        peerQuery("findPeerTarget", target, onReply, Native::findPeerTarget)
     }
 
-    private suspend fun findPeerQuery(key: ByteArray, onReply: PeerCallback?, exactTarget: Boolean) {
-        val operation = if (exactTarget) "findPeerTarget" else "findPeer"
+    /** Look up an exact 32-byte topic. Each callback receives one raw LOOKUP reply. */
+    suspend fun lookup(target: ByteArray, onReply: PeerCallback? = null) {
+        require(target.size == 32) { "Target must be 32 bytes" }
+        peerQuery("lookup", target, onReply, Native::lookup)
+    }
+
+    private suspend fun peerQuery(
+        operation: String,
+        key: ByteArray,
+        onReply: PeerCallback?,
+        submit: (Long, ByteArray, PeerCallback?, DoneCallback?) -> Int,
+    ) {
         val deferred = CompletableDeferred<Unit>()
         val done = DoneCallback { error ->
             if (error != 0) deferred.completeExceptionally(
@@ -234,9 +244,7 @@ class HyperDHT(
         }
         onLoop {
             check(!destroyed) { "HyperDHT is closed" }
-            val rc = if (exactTarget) Native.findPeerTarget(handle, key, onReply, done)
-                else Native.findPeer(handle, key, onReply, done)
-            Errors.checkCall(rc, operation)
+            Errors.checkCall(submit(handle, key, onReply, done), operation)
         }
         deferred.await()
     }

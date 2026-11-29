@@ -950,7 +950,8 @@ Loopback can't prove these; validate against a real NAT'd JS peer:
   punch socket or sampler and ignore holepunch rounds and bare probes,
   unless an older enabled session still needs probe echo, while direct UDX
   and blind-relay pairing remain available. Default enabled; the existing
-  holepunch veto callback is unchanged. C/wrapper exposure is separate.
+  holepunch veto callback is unchanged. C exposes the switch through
+  `hyperdht_server_set_holepunch_enabled`. Higher-level wrappers are separate.
 - [x] **Arbitrary-target native unannounce** — target-aware
   lookup_and_unannounce_target and unannounce_target match JS topic semantics
   (2026-11-07). Legacy public-key methods retain hashing. C

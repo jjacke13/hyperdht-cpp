@@ -187,6 +187,11 @@ int hyperdht_server_address(const hyperdht_server_t* srv,
 // Server config: holepunch, firewall_done, firewall_async
 // ---------------------------------------------------------------------------
 
+void hyperdht_server_set_holepunch_enabled(hyperdht_server_t* srv, int enabled) {
+    if (!srv || !srv->server) return;
+    srv->server->set_holepunch_enabled(enabled != 0);
+}
+
 void hyperdht_server_set_holepunch(hyperdht_server_t* srv,
                                     hyperdht_holepunch_cb cb,
                                     void* userdata) {

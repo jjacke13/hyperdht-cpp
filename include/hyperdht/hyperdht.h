@@ -1084,6 +1084,11 @@ HYPERDHT_API void hyperdht_server_set_holepunch(hyperdht_server_t* srv,
                                                  hyperdht_holepunch_cb cb,
                                                  void* userdata);
 
+/** Enable holepunching for new sessions (default enabled). Passing 0 matches
+ * JS holepunch: false. Direct connections and blind-relay pairing still work. */
+HYPERDHT_API void hyperdht_server_set_holepunch_enabled(hyperdht_server_t* srv,
+                                                       int enabled);
+
 /**
  * Async firewall callback. Receives a completion handle the user must
  * invoke EXACTLY once with the accept/reject decision:

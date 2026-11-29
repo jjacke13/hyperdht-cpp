@@ -32,6 +32,7 @@
 #include "hyperdht/server.hpp"
 #include "hyperdht/socket_pool.hpp"
 #include "hyperdht/udx.hpp"
+#include "../src/ffi_internal.hpp"
 
 using namespace hyperdht;
 using namespace hyperdht::server;
@@ -535,8 +536,10 @@ TEST_F(ServerPunchSocket, DirectHandshakeCreatesNoPunchSocket) {
     EXPECT_TRUE(c->parked_rounds.empty());
 }
 
-TEST_F(ServerPunchSocket, NeverPunchRepliesOnMainSocketWithoutSampling) {
-    set_punching(false);
+TEST_F(ServerPunchSocket, CServerNeverPunchRepliesOnMainSocketWithoutSampling) {
+    hyperdht_server_t handle{srv_.get()};
+    hyperdht_server_set_holepunch_enabled(nullptr, 0);
+    hyperdht_server_set_holepunch_enabled(&handle, 0);
     do_handshake(/*relayed=*/true);
     ASSERT_NE(conn(), nullptr);
     EXPECT_FALSE(conn()->secure);

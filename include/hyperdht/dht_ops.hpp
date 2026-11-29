@@ -132,6 +132,14 @@ std::shared_ptr<query::Query> announce(rpc::RpcSocket& socket,
                                         query::OnDoneCallback on_done,
                                         const noise::Keypair* clear_keypair = nullptr);
 
+// Streams LOOKUP replies to the caller while retaining the signed commit.
+std::shared_ptr<query::Query> announce(
+    rpc::RpcSocket& socket, const routing::NodeId& target,
+    const noise::Keypair& keypair,
+    const std::vector<compact::Ipv4Address>& relay_addresses, uint64_t bump,
+    query::OnReplyCallback on_reply, query::OnDoneCallback on_done,
+    const noise::Keypair* clear_keypair);
+
 // ---------------------------------------------------------------------------
 // lookup_and_unannounce — LOOKUP walk that, per reply, removes OUR old
 // announcement from any node still holding it, then runs an optional commit.

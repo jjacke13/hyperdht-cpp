@@ -222,6 +222,16 @@ std::shared_ptr<query::Query> announce(rpc::RpcSocket& socket,
                                         uint64_t bump,
                                         query::OnDoneCallback on_done,
                                         const noise::Keypair* clear_keypair) {
+    return announce(socket, target, keypair, relay_addresses, bump,
+                    nullptr, std::move(on_done), clear_keypair);
+}
+
+std::shared_ptr<query::Query> announce(
+    rpc::RpcSocket& socket, const routing::NodeId& target,
+    const noise::Keypair& keypair,
+    const std::vector<compact::Ipv4Address>& relay_addresses, uint64_t bump,
+    query::OnReplyCallback on_reply, query::OnDoneCallback on_done,
+    const noise::Keypair* clear_keypair) {
     auto commit = make_announce_commit(socket, target, keypair,
                                        relay_addresses, bump);
 
@@ -231,7 +241,7 @@ std::shared_ptr<query::Query> announce(rpc::RpcSocket& socket,
     if (clear_keypair) {
         return lookup_and_unannounce(
             socket, target, *clear_keypair,
-            /*on_reply=*/nullptr,
+            std::move(on_reply),
             std::move(commit),
             std::move(on_done));
     }
@@ -239,6 +249,7 @@ std::shared_ptr<query::Query> announce(rpc::RpcSocket& socket,
     // JS walk = CMD_LOOKUP with NO value (persistent nodes drop token-less
     // ANNOUNCE walk requests, so the old CMD_ANNOUNCE walk never landed).
     auto q = query::Query::create(socket, target, messages::CMD_LOOKUP);
+    q->on_reply(std::move(on_reply));
     q->on_done(std::move(on_done));
     q->set_commit(std::move(commit));
 

@@ -32,7 +32,9 @@ using namespace hyperdht::messages;
 using namespace hyperdht::compact;
 using namespace hyperdht::routing;
 
-TEST(Unannounce, PersistentNodeClearsItsOwnCachedKeyBeforeLookup) {
+class LocalAnnouncementClear : public testing::TestWithParam<bool> {};
+
+TEST_P(LocalAnnouncementClear, RemovesOnlySigningKeyBeforeLookup) {
     uv_loop_t loop{};
     ASSERT_EQ(uv_loop_init(&loop), 0);
     {
@@ -91,7 +93,9 @@ TEST(Unannounce, PersistentNodeClearsItsOwnCachedKeyBeforeLookup) {
         };
         announce(client, first, [&](const Response&) {
             announce(other, second, [&](const Response&) {
-                auto clear = node.lookup_and_unannounce(topic.public_key, first, {}, {});
+                auto clear = GetParam()
+                    ? node.announce(target, first, {}, 0, {}, {}, &first)
+                    : node.lookup_and_unannounce(topic.public_key, first, {}, {});
                 if (clear) clear->destroy();
                 Request lookup;
                 lookup.to.addr = address; lookup.command = CMD_LOOKUP; lookup.target = target;
@@ -118,6 +122,9 @@ TEST(Unannounce, PersistentNodeClearsItsOwnCachedKeyBeforeLookup) {
     uv_run(&loop, UV_RUN_DEFAULT);
     EXPECT_EQ(uv_loop_close(&loop), 0);
 }
+
+INSTANTIATE_TEST_SUITE_P(AnnounceAndUnannounce, LocalAnnouncementClear,
+                         testing::Bool());
 
 // Transition an RpcSocket to persistent (so it serves LOOKUP/ANNOUNCE/
 // UNANNOUNCE). Copied from test_rpc_handlers.cpp's helper.
@@ -458,7 +465,6 @@ TEST(Announce, ClearRoutesThroughUnannounceThenAnnounces) {
     server.bind(0);
     make_persistent(server);
     RpcHandlers handlers(server);
-    handlers.install();
 
     NodeId cid{}; cid.fill(0x44);
     RpcSocket client(&h.loop, cid);
@@ -476,8 +482,17 @@ TEST(Announce, ClearRoutesThroughUnannounceThenAnnounces) {
     auto new_relay = Ipv4Address::from_string("9.9.9.9", 1234);
 
     bool stale_stored = false;
+    bool saw_stale_reply = false;
     bool clear_done = false;
     bool final_is_new = false;
+    std::vector<uint64_t> commands;
+    server.on_request([&](const Request& request) {
+        if (stale_stored && (request.command == CMD_UNANNOUNCE ||
+                             request.command == CMD_ANNOUNCE)) {
+            commands.push_back(request.command);
+        }
+        handlers.handle(request);
+    });
 
     uv_timer_init(&h.loop, &h.timer);
     h.timer.data = &h;
@@ -522,6 +537,19 @@ TEST(Announce, ClearRoutesThroughUnannounceThenAnnounces) {
                     // we just hand it the keypair + relay list.
                     dht_ops::announce(
                         client, h.target, kp, {new_relay}, /*bump=*/0,
+                        [&](const query::QueryReply& reply) {
+                            if (!reply.value) return;
+                            dht_messages::LookupRawReply parsed;
+                            if (!dht_messages::decode_lookup_reply(
+                                    reply.value->data(), reply.value->size(), parsed)) return;
+                            for (const auto& bytes : parsed.peers) {
+                                const auto peer = dht_messages::decode_peer_record(
+                                    bytes.data(), bytes.size());
+                                if (peer.public_key == kp.public_key && peer.relay_addresses.empty()) {
+                                    saw_stale_reply = true;
+                                }
+                            }
+                        },
                         [&](int /*error*/, const std::vector<query::QueryReply>&) {
                             clear_done = true;
                             auto recs = handlers.store().get(key);
@@ -544,7 +572,9 @@ TEST(Announce, ClearRoutesThroughUnannounceThenAnnounces) {
     uv_loop_close(&h.loop);
 
     EXPECT_TRUE(stale_stored) << "stale record should be stored first";
+    EXPECT_TRUE(saw_stale_reply) << "clear announce should stream its LOOKUP reply";
     EXPECT_TRUE(clear_done) << "announce(clear) should complete";
+    EXPECT_EQ(commands, (std::vector<uint64_t>{CMD_UNANNOUNCE, CMD_ANNOUNCE}));
     EXPECT_TRUE(final_is_new)
         << "after clear+announce the store should hold exactly the NEW record";
 }

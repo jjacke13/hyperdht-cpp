@@ -95,12 +95,19 @@ std::shared_ptr<query::Query> HyperDHT::announce(
     uint64_t bump,
     const noise::Keypair& clear_keypair,
     query::OnDoneCallback on_done) {
-    // dhttop-6: clear-announce. JS `announce(..., { clear: true })` routes
-    // through lookupAndUnannounce (index.js:250) so stale records for our key
-    // are removed before the new ANNOUNCE lands.
+    return announce(target, keypair, relay_addresses, bump, nullptr,
+                    std::move(on_done), &clear_keypair);
+}
+
+std::shared_ptr<query::Query> HyperDHT::announce(
+    const routing::NodeId& target, const noise::Keypair& keypair,
+    const std::vector<compact::Ipv4Address>& relay_addresses, uint64_t bump,
+    query::OnReplyCallback on_reply, query::OnDoneCallback on_done,
+    const noise::Keypair* clear_keypair) {
     ensure_bound();
+    if (clear_keypair) unlink_local_announcement(target, clear_keypair->public_key);
     return dht_ops::announce(*socket_, target, keypair, relay_addresses, bump,
-                             std::move(on_done), &clear_keypair);
+                             std::move(on_reply), std::move(on_done), clear_keypair);
 }
 
 // ---------------------------------------------------------------------------
@@ -124,6 +131,23 @@ std::shared_ptr<query::Query> HyperDHT::lookup_and_unannounce(
                                         std::move(on_reply), std::move(on_done));
 }
 
+void HyperDHT::unlink_local_announcement(const routing::NodeId& target,
+                                         const noise::PubKey& public_key) {
+    // JS index.js:203-206 — remove the signing key's local cached record before
+    // walking the network (`_persistent.unannounce(target, keyPair.publicKey)`).
+    // Keep the relay-only forward cleanup and the local Server lifecycle guard.
+    if (socket_ && !socket_->is_ephemeral()) {
+        announce::TargetKey tk{};
+        std::copy(target.begin(), target.end(), tk.begin());
+        if (handlers_) handlers_->store().remove(tk, public_key);
+        // JS persistent.js:49 removes a forward only for the signing key's own topic.
+        if (target == dht_ops::hash_public_key(public_key.data(), public_key.size())) {
+            auto* entry = router_.get(tk);
+            if (entry && !entry->on_peer_handshake) router_.remove(tk);
+        }
+    }
+}
+
 std::shared_ptr<query::Query> HyperDHT::lookup_and_unannounce_target(
     const routing::NodeId& target,
     const noise::Keypair& keypair,
@@ -131,19 +155,7 @@ std::shared_ptr<query::Query> HyperDHT::lookup_and_unannounce_target(
     query::OnDoneCallback on_done) {
     ensure_bound();
 
-    // JS index.js:203-206 — remove the signing key's local cached record before
-    // walking the network (`_persistent.unannounce(target, keyPair.publicKey)`).
-    // Keep the relay-only forward cleanup and the local Server lifecycle guard.
-    if (socket_ && !socket_->is_ephemeral()) {
-        announce::TargetKey tk{};
-        std::copy(target.begin(), target.end(), tk.begin());
-        if (handlers_) handlers_->store().remove(tk, keypair.public_key);
-        // JS persistent.js:49 removes a forward only for the signing key's own topic.
-        if (target == dht_ops::hash_public_key(keypair.public_key.data(), keypair.public_key.size())) {
-            auto* entry = router_.get(tk);
-            if (entry && !entry->on_peer_handshake) router_.remove(tk);
-        }
-    }
+    unlink_local_announcement(target, keypair.public_key);
 
     return dht_ops::lookup_and_unannounce(
         *socket_, target, keypair,

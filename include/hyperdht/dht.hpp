@@ -718,6 +718,13 @@ public:
         const noise::Keypair& clear_keypair,
         query::OnDoneCallback on_done);
 
+    // JS announce() is a readable query, including its clear=true path.
+    std::shared_ptr<query::Query> announce(
+        const routing::NodeId& target, const noise::Keypair& keypair,
+        const std::vector<compact::Ipv4Address>& relay_addresses, uint64_t bump,
+        query::OnReplyCallback on_reply, query::OnDoneCallback on_done,
+        const noise::Keypair* clear_keypair);
+
     // --- DHT Operations (continued) ---
 
     // Lookup and unannounce from old nodes (JS: lookupAndUnannounce)
@@ -1125,6 +1132,8 @@ private:
     mutable LruCache<std::string, std::vector<compact::Ipv4Address>>
         relay_address_cache_;
 
+    void unlink_local_announcement(const routing::NodeId& target,
+                                   const noise::PubKey& public_key);
     void ensure_bound();
     void do_connect(const noise::PubKey& remote_pk,
                     const noise::Keypair& keypair,

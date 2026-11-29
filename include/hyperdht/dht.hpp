@@ -723,7 +723,8 @@ public:
         const routing::NodeId& target, const noise::Keypair& keypair,
         const std::vector<compact::Ipv4Address>& relay_addresses, uint64_t bump,
         query::OnReplyCallback on_reply, query::OnDoneCallback on_done,
-        const noise::Keypair* clear_keypair);
+        const noise::Keypair* clear_keypair,
+        const std::vector<dht_ops::SeedNode>* seed_nodes = nullptr);
 
     // --- DHT Operations (continued) ---
 
@@ -740,6 +741,11 @@ public:
         const noise::Keypair& keypair,
         query::OnReplyCallback on_reply,
         query::OnDoneCallback on_done);
+
+    std::shared_ptr<query::Query> lookup_and_unannounce_target(
+        const routing::NodeId& target, const noise::Keypair& keypair,
+        query::OnReplyCallback on_reply, query::OnDoneCallback on_done,
+        const std::vector<dht_ops::SeedNode>* seed_nodes);
 
     // B1: Standalone unannounce (JS: dht.unannounce — hyperdht/index.js:240-242)
     // Convenience wrapper: runs lookup_and_unannounce, ignores per-reply.

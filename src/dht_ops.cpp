@@ -231,7 +231,8 @@ std::shared_ptr<query::Query> announce(
     const noise::Keypair& keypair,
     const std::vector<compact::Ipv4Address>& relay_addresses, uint64_t bump,
     query::OnReplyCallback on_reply, query::OnDoneCallback on_done,
-    const noise::Keypair* clear_keypair) {
+    const noise::Keypair* clear_keypair,
+    const std::vector<SeedNode>* seed_nodes) {
     auto commit = make_announce_commit(socket, target, keypair,
                                        relay_addresses, bump);
 
@@ -243,7 +244,7 @@ std::shared_ptr<query::Query> announce(
             socket, target, *clear_keypair,
             std::move(on_reply),
             std::move(commit),
-            std::move(on_done));
+            std::move(on_done), seed_nodes);
     }
 
     // JS walk = CMD_LOOKUP with NO value (persistent nodes drop token-less
@@ -253,6 +254,9 @@ std::shared_ptr<query::Query> announce(
     q->on_done(std::move(on_done));
     q->set_commit(std::move(commit));
 
+    if (seed_nodes) {
+        for (const auto& seed : *seed_nodes) q->add_seed_node(seed.id, seed.addr);
+    }
     add_default_bootstrap(*q, socket);
     q->start();
     return q;
@@ -275,6 +279,15 @@ std::shared_ptr<query::Query> lookup_and_unannounce(
     query::OnCommitCallback user_commit,
     query::OnDoneCallback on_done) {
 
+    return lookup_and_unannounce(socket, target, keypair, std::move(on_reply),
+                                 std::move(user_commit), std::move(on_done), nullptr);
+}
+
+std::shared_ptr<query::Query> lookup_and_unannounce(
+    rpc::RpcSocket& socket, const routing::NodeId& target,
+    const noise::Keypair& keypair, query::OnReplyCallback on_reply,
+    query::OnCommitCallback user_commit, query::OnDoneCallback on_done,
+    const std::vector<SeedNode>* seed_nodes) {
     auto q = query::Query::create(socket, target, messages::CMD_LOOKUP);
 
     // Shared state: in-flight UNANNOUNCE requests + commits deferred until they
@@ -367,6 +380,9 @@ std::shared_ptr<query::Query> lookup_and_unannounce(
     });
 
     q->on_done(std::move(on_done));
+    if (seed_nodes) {
+        for (const auto& seed : *seed_nodes) q->add_seed_node(seed.id, seed.addr);
+    }
     add_default_bootstrap(*q, socket);
     q->start();
     return q;

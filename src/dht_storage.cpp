@@ -103,11 +103,12 @@ std::shared_ptr<query::Query> HyperDHT::announce(
     const routing::NodeId& target, const noise::Keypair& keypair,
     const std::vector<compact::Ipv4Address>& relay_addresses, uint64_t bump,
     query::OnReplyCallback on_reply, query::OnDoneCallback on_done,
-    const noise::Keypair* clear_keypair) {
+    const noise::Keypair* clear_keypair,
+    const std::vector<dht_ops::SeedNode>* seed_nodes) {
     ensure_bound();
     if (clear_keypair) unlink_local_announcement(target, clear_keypair->public_key);
     return dht_ops::announce(*socket_, target, keypair, relay_addresses, bump,
-                             std::move(on_reply), std::move(on_done), clear_keypair);
+                             std::move(on_reply), std::move(on_done), clear_keypair, seed_nodes);
 }
 
 // ---------------------------------------------------------------------------
@@ -153,6 +154,14 @@ std::shared_ptr<query::Query> HyperDHT::lookup_and_unannounce_target(
     const noise::Keypair& keypair,
     query::OnReplyCallback on_reply,
     query::OnDoneCallback on_done) {
+    return lookup_and_unannounce_target(target, keypair, std::move(on_reply),
+                                        std::move(on_done), nullptr);
+}
+
+std::shared_ptr<query::Query> HyperDHT::lookup_and_unannounce_target(
+    const routing::NodeId& target, const noise::Keypair& keypair,
+    query::OnReplyCallback on_reply, query::OnDoneCallback on_done,
+    const std::vector<dht_ops::SeedNode>* seed_nodes) {
     ensure_bound();
 
     unlink_local_announcement(target, keypair.public_key);
@@ -161,7 +170,7 @@ std::shared_ptr<query::Query> HyperDHT::lookup_and_unannounce_target(
         *socket_, target, keypair,
         std::move(on_reply),
         /*user_commit=*/nullptr,  // plain unannounce → noop commit (JS)
-        std::move(on_done));
+        std::move(on_done), seed_nodes);
 }
 
 // ---------------------------------------------------------------------------

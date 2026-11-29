@@ -138,7 +138,8 @@ std::shared_ptr<query::Query> announce(
     const noise::Keypair& keypair,
     const std::vector<compact::Ipv4Address>& relay_addresses, uint64_t bump,
     query::OnReplyCallback on_reply, query::OnDoneCallback on_done,
-    const noise::Keypair* clear_keypair);
+    const noise::Keypair* clear_keypair,
+    const std::vector<SeedNode>* seed_nodes = nullptr);
 
 // ---------------------------------------------------------------------------
 // lookup_and_unannounce — LOOKUP walk that, per reply, removes OUR old
@@ -160,6 +161,12 @@ std::shared_ptr<query::Query> lookup_and_unannounce(
     query::OnReplyCallback on_reply,
     query::OnCommitCallback user_commit,
     query::OnDoneCallback on_done);
+
+std::shared_ptr<query::Query> lookup_and_unannounce(
+    rpc::RpcSocket& socket, const routing::NodeId& target,
+    const noise::Keypair& keypair, query::OnReplyCallback on_reply,
+    query::OnCommitCallback user_commit, query::OnDoneCallback on_done,
+    const std::vector<SeedNode>* seed_nodes);
 
 // ---------------------------------------------------------------------------
 // immutablePut — store a value at target = BLAKE2b(value)

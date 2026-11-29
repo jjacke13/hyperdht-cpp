@@ -579,6 +579,64 @@ TEST(Announce, ClearRoutesThroughUnannounceThenAnnounces) {
         << "after clear+announce the store should hold exactly the NEW record";
 }
 
+class SignedDiscoverySeeds : public testing::TestWithParam<int> {};
+
+TEST_P(SignedDiscoverySeeds, VisitsSeedOutsideRoutingTable) {
+    uv_loop_t loop{};
+    ASSERT_EQ(uv_loop_init(&loop), 0);
+    {
+        RpcSocket seed(&loop, {}), fallback(&loop, {}), client(&loop, {});
+        ASSERT_EQ(seed.bind(0, "127.0.0.1"), 0);
+        ASSERT_EQ(fallback.bind(0, "127.0.0.1"), 0);
+        ASSERT_EQ(client.bind(0, "127.0.0.1"), 0);
+        make_persistent(seed);
+        make_persistent(fallback);
+        add_server_to_table(client, fallback);
+
+        auto seed_handlers = std::make_unique<RpcHandlers>(seed);
+        auto fallback_handlers = std::make_unique<RpcHandlers>(fallback);
+        fallback_handlers->install();
+        int lookups = 0;
+        seed.on_request([&](const Request& request) {
+            if (request.command == CMD_LOOKUP) ++lookups;
+            seed_handlers->handle(request);
+        });
+
+        const auto seed_addr = Ipv4Address::from_string("127.0.0.1", seed.port());
+        const std::vector<dht_ops::SeedNode> seeds{{compute_peer_id(seed_addr), seed_addr}};
+        NodeId target{};
+        target.fill(0xAF);
+        const auto keypair = noise::generate_keypair();
+        bool completed = false;
+        auto done = [&](int error, const std::vector<query::QueryReply>&) {
+            EXPECT_EQ(error, query::QUERY_OK);
+            completed = true;
+        };
+
+        const int operation = GetParam();
+        auto query = operation == 2
+            ? dht_ops::lookup_and_unannounce(client, target, keypair, {}, {}, done, &seeds)
+            : dht_ops::announce(client, target, keypair, {}, 0, {}, done,
+                                 operation == 1 ? &keypair : nullptr, &seeds);
+
+        const uint64_t deadline = uv_now(&loop) + 3000;
+        while (!completed && uv_now(&loop) < deadline) uv_run(&loop, UV_RUN_NOWAIT);
+        EXPECT_TRUE(completed);
+        EXPECT_EQ(lookups, 1);
+        if (!completed) query->destroy();
+        seed_handlers.reset();
+        fallback_handlers.reset();
+        client.close();
+        fallback.close();
+        seed.close();
+        uv_run(&loop, UV_RUN_DEFAULT);
+    }
+    EXPECT_EQ(uv_loop_close(&loop), 0);
+}
+
+INSTANTIATE_TEST_SUITE_P(AnnounceClearAndUnannounce, SignedDiscoverySeeds,
+                         testing::Range(0, 3));
+
 class CUnannounceTarget : public ::testing::TestWithParam<int> {};
 
 TEST_P(CUnannounceTarget, TopicSignatureAndCompletionWaitForAck) {

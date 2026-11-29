@@ -1171,19 +1171,18 @@ Java_com_hyperdht_Native_announce(
     return rc;
 }
 
-extern "C" JNIEXPORT jint JNICALL
-Java_com_hyperdht_Native_unannounce(
-    JNIEnv* env, jobject, jlong h, jbyteArray jpubkey,
-    jbyteArray jpk, jbyteArray jsk, jobject jDoneCb)
+static jint submit_unannounce(JNIEnv* env, jlong h, jbyteArray jkey,
+                              jbyteArray jpk, jbyteArray jsk, jobject jDoneCb,
+                              decltype(&hyperdht_unannounce) submit)
 {
-    if (!has_byte_count(env, jpubkey, 32) || !has_byte_count(env, jpk, 32) ||
+    if (!has_byte_count(env, jkey, 32) || !has_byte_count(env, jpk, 32) ||
         !has_byte_count(env, jsk, 64)) return -1;
 
     jobject callback = jDoneCb ? env->NewGlobalRef(jDoneCb) : nullptr;
     if (jDoneCb && !callback) return UV_ENOMEM;
-    uint8_t pubkey[32]{};
+    uint8_t key[32]{};
     hyperdht_keypair_t kp{};
-    env->GetByteArrayRegion(jpubkey, 0, 32, (jbyte*)pubkey);
+    env->GetByteArrayRegion(jkey, 0, 32, (jbyte*)key);
     env->GetByteArrayRegion(jpk, 0, 32, (jbyte*)kp.public_key);
     env->GetByteArrayRegion(jsk, 0, 64, (jbyte*)kp.secret_key);
     auto* ctx = callback ? new DoneCtx{callback} : nullptr;
@@ -1193,10 +1192,25 @@ Java_com_hyperdht_Native_unannounce(
         delete ctx;
         return -1;
     }
-    int rc = hyperdht_unannounce((hyperdht_t*)h, pubkey, &kp, ctx ? jni_done_cb : nullptr, ctx);
+    int rc = submit((hyperdht_t*)h, key, &kp, ctx ? jni_done_cb : nullptr, ctx);
     hyperdht_keypair_zero(&kp);  // C10
     if (rc != 0 && ctx) { env->DeleteGlobalRef(callback); delete ctx; }
     return rc;
+}
+extern "C" JNIEXPORT jint JNICALL
+Java_com_hyperdht_Native_unannounce(
+    JNIEnv* env, jobject, jlong h, jbyteArray jpubkey,
+    jbyteArray jpk, jbyteArray jsk, jobject jDoneCb)
+{
+    return submit_unannounce(env, h, jpubkey, jpk, jsk, jDoneCb, hyperdht_unannounce);
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_hyperdht_Native_unannounceTarget(
+    JNIEnv* env, jobject, jlong h, jbyteArray jtarget,
+    jbyteArray jpk, jbyteArray jsk, jobject jDoneCb)
+{
+    return submit_unannounce(env, h, jtarget, jpk, jsk, jDoneCb, hyperdht_unannounce_target);
 }
 
 // ---------------------------------------------------------------------------

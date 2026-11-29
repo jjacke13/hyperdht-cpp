@@ -144,6 +144,11 @@ internal object Native {
         onDone: DoneCallback?,
     ): Int
 
+    external fun unannounceTarget(
+        handle: Long, target: ByteArray, pk: ByteArray, sk: ByteArray,
+        onDone: DoneCallback?,
+    ): Int
+
     // --- Misc ---
     external fun queryStrerror(error: Int): String
     external fun callStrerror(error: Int): String

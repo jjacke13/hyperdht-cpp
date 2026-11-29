@@ -241,6 +241,25 @@ class HyperDHT(
         deferred.await()
     }
 
+    /** Withdraw a signed announcement for this exact topic and await completion. */
+    suspend fun unannounceTarget(target: ByteArray, keyPair: KeyPair) {
+        require(target.size == 32) { "Target must be 32 bytes" }
+        require(keyPair.publicKey.size == 32) { "Public key must be 32 bytes" }
+        require(keyPair.secretKey.size == 64) { "Secret key must be 64 bytes" }
+        val deferred = CompletableDeferred<Unit>()
+        val done = DoneCallback { error ->
+            if (error != 0) deferred.completeExceptionally(
+                DhtException(error, "unannounceTarget: ${Errors.describeQuery(error)} ($error)"))
+            else deferred.complete(Unit)
+        }
+        onLoop {
+            check(!destroyed) { "HyperDHT is closed" }
+            val rc = Native.unannounceTarget(handle, target, keyPair.publicKey, keyPair.secretKey, done)
+            Errors.checkCall(rc, "unannounceTarget")
+        }
+        deferred.await()
+    }
+
     // --- Storage ---
 
     suspend fun immutablePut(value: ByteArray) {

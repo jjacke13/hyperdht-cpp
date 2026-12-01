@@ -10,6 +10,7 @@
 #include <deque>
 #include <cstdio>
 #include <optional>
+#include <utility>
 
 #include "hyperdht/async_utils.hpp"
 #include "hyperdht/blind_relay.hpp"
@@ -237,6 +238,26 @@ static void fire_handshake(std::shared_ptr<ConnState> state,
 static void try_next_relay(std::shared_ptr<ConnState> state);
 static void check_exhaustion(std::shared_ptr<ConnState> state);
 static void start_find_peer(std::shared_ptr<ConnState> state, bool use_cached = true);
+static void abort_relay_chain(const std::shared_ptr<ConnState>& state);
+
+static void cancel_connect(const std::shared_ptr<ConnState>& state) {
+    const auto alive = state->alive.lock();
+    if (state->completed || !alive || !*alive) return;
+    state->completed = true;
+
+    // Tear down outside callbacks that may be using the query or relay chain.
+    auto task = std::make_shared<async_utils::UvTimer>(state->socket->loop());
+    task->start([state, task, alive] {
+        state->passive_timer.reset();
+        if (auto query = std::move(state->query)) query->destroy();
+        if (*alive) {
+            abort_relay_chain(state);
+            udx::destroy_stream_once(std::exchange(state->raw_stream, nullptr));
+        }
+        auto done = std::move(state->on_done);
+        if (done) done(ConnectError::DESTROYED, {});
+    }, 0);
+}
 
 // ---------------------------------------------------------------------------
 // connect-4 — local half of the noisePayload, shared by EVERY handshake
@@ -492,7 +513,7 @@ static void start_find_peer(std::shared_ptr<ConnState> state, bool use_cached) {
 void HyperDHT::do_connect(const noise::PubKey& remote_pk,
                            const noise::Keypair& keypair,
                            const ConnectOptions& opts,
-                           ConnectCallback on_done) {
+                           ConnectCallback on_done, ConnectCancel* cancel) {
 
 
     auto state = std::make_shared<ConnState>();
@@ -628,6 +649,12 @@ void HyperDHT::do_connect(const noise::PubKey& remote_pk,
         raw->data = raw_ctx;
         udx_stream_firewall(raw, client_raw_stream_firewall);
         state->raw_stream = raw;
+    }
+
+    if (cancel) {
+        *cancel = [weak = std::weak_ptr(state)] {
+            if (const auto pending = weak.lock()) cancel_connect(pending);
+        };
     }
 
     // §AUDIT-6: Route shortcut — try cached socket+address before findPeer.
@@ -1098,14 +1125,14 @@ static void start_relay_path(std::shared_ptr<ConnState> state,
     state->dht->connect(relay_pk,
         [state, is_initiator, relay_token](
             int err, const ConnectResult& relay_result) {
-        if (state->completed || state->alive.expired()) return;
         // connect-10 — the watchdog fired (abort_relay_chain nulled
         // state->relay, like JS onabort nulling c.relaySocket) while this
         // connect was in flight. Drop the fresh relay connection and bail.
-        if (!state->relay) {
-            if (relay_result.raw_stream) {
-                udx_stream_destroy(relay_result.raw_stream);
+        if (state->completed || state->alive.expired() || !state->relay) {
+            if (const auto upgrade = std::static_pointer_cast<relay_upgrade::UpgradeContext>(relay_result.upgrade)) {
+                upgrade->on_stream_closed();
             }
+            udx::destroy_stream_once(relay_result.raw_stream);
             return;
         }
         if (err != 0 || !relay_result.success) {

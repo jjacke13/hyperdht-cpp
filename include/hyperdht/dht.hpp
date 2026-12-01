@@ -252,6 +252,7 @@ namespace ConnectError {
 }
 
 using ConnectCallback = std::function<void(int error, const ConnectResult& result)>;
+using ConnectCancel = std::function<void()>;
 
 // ---------------------------------------------------------------------------
 // Connect options (matches JS connect.js opts)
@@ -629,6 +630,13 @@ public:
     void connect(const noise::PubKey& remote_public_key,
                  const ConnectOptions& opts,
                  ConnectCallback on_done);
+
+    // Cancel a pending dial on the DHT loop. A successful cancellation
+    // settles on the next loop turn with ConnectError::DESTROYED. The
+    // function can be empty on rejection. Calling after settlement is safe.
+    ConnectCancel connect_cancellable(const noise::PubKey& remote_public_key,
+                                      const ConnectOptions& opts,
+                                      ConnectCallback on_done);
 
     // Connect with a specific keypair (instead of default)
     void connect(const noise::PubKey& remote_public_key,
@@ -1142,10 +1150,12 @@ private:
     void unlink_local_announcement(const routing::NodeId& target,
                                    const noise::PubKey& public_key);
     void ensure_bound();
+    void connect_impl(const noise::PubKey& remote_pk, const ConnectOptions& opts,
+                      ConnectCallback on_done, ConnectCancel* cancel);
     void do_connect(const noise::PubKey& remote_pk,
                     const noise::Keypair& keypair,
                     const ConnectOptions& opts,
-                    ConnectCallback on_done);
+                    ConnectCallback on_done, ConnectCancel* cancel = nullptr);
 
     // §2: one-shot background FIND_NODE(our_id) seeded from
     // opts_.bootstrap. Caller is bind(); see JS _bootstrap()/

@@ -402,6 +402,44 @@ TEST(HyperDHT, ConnectToDestroyedFails) {
     uv_loop_close(&loop);
 }
 
+TEST(HyperDHT, CancelsOnlyTheRequestedPendingDial) {
+    uv_loop_t loop;
+    ASSERT_EQ(uv_loop_init(&loop), 0);
+    {
+        DhtOptions options;
+        options.bootstrap = {compact::Ipv4Address::from_string("127.0.0.1", 9)};
+        HyperDHT dht(&loop, options);
+        noise::PubKey first_key{}, second_key{};
+        first_key.fill(0x12);
+        second_key.fill(0x34);
+        std::vector<int> first_results, second_results;
+        auto first = dht.connect_cancellable(first_key, {}, [&](int err, const ConnectResult& info) {
+            EXPECT_EQ(info.raw_stream, nullptr);
+            first_results.push_back(err);
+        });
+        auto second = dht.connect_cancellable(second_key, {}, [&](int err, const ConnectResult&) {
+            second_results.push_back(err);
+        });
+        EXPECT_TRUE(first && second);
+        if (first && second) {
+            first();
+            first();
+            EXPECT_TRUE(first_results.empty());
+            uv_run(&loop, UV_RUN_NOWAIT);
+            EXPECT_EQ(first_results, std::vector<int>{ConnectError::DESTROYED});
+            EXPECT_TRUE(second_results.empty());
+            second();
+            uv_run(&loop, UV_RUN_NOWAIT);
+            EXPECT_EQ(second_results, std::vector<int>{ConnectError::DESTROYED});
+            first();
+            EXPECT_EQ(first_results.size(), 1u);
+        }
+        dht.destroy();
+        uv_run(&loop, UV_RUN_DEFAULT);
+    }
+    EXPECT_EQ(uv_loop_close(&loop), 0);
+}
+
 // ---------------------------------------------------------------------------
 // Suspend / Resume
 // ---------------------------------------------------------------------------

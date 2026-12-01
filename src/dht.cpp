@@ -610,6 +610,20 @@ void HyperDHT::connect(const noise::PubKey& remote_public_key,
 void HyperDHT::connect(const noise::PubKey& remote_public_key,
                         const ConnectOptions& opts,
                         ConnectCallback on_done) {
+    connect_impl(remote_public_key, opts, std::move(on_done), nullptr);
+}
+
+ConnectCancel HyperDHT::connect_cancellable(const noise::PubKey& remote_public_key,
+                                          const ConnectOptions& opts,
+                                          ConnectCallback on_done) {
+    ConnectCancel cancel;
+    connect_impl(remote_public_key, opts, std::move(on_done), &cancel);
+    return cancel;
+}
+
+void HyperDHT::connect_impl(const noise::PubKey& remote_public_key,
+                           const ConnectOptions& opts,
+                           ConnectCallback on_done, ConnectCancel* cancel) {
     if (destroyed_) {
         DHT_LOG("  [dht] connect: rejected (destroyed)\n");
         on_done(-1, {});
@@ -643,7 +657,7 @@ void HyperDHT::connect(const noise::PubKey& remote_public_key,
             opts.keypair.has_value() ? "override" : "default",
             opts.fast_open ? 1 : 0, opts.local_connection ? 1 : 0);
 
-    do_connect(remote_public_key, keypair, opts, std::move(on_done));
+    do_connect(remote_public_key, keypair, opts, std::move(on_done), cancel);
 }
 
 void HyperDHT::connect(const noise::PubKey& remote_public_key,

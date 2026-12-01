@@ -187,6 +187,14 @@ public:
         firewall_ = nullptr;
     }
 
+    // Select a relay for each accepted handshake. When installed, this
+    // overrides relay_through, including when it returns no relay.
+    using RelayThroughSelector = std::function<std::optional<noise::PubKey>()>;
+    void set_relay_through_selector(RelayThroughSelector selector) {
+        relay_through_selector_ = selector
+            ? std::make_shared<RelayThroughSelector>(std::move(selector)) : nullptr;
+    }
+
     // JS opts.holepunch=false: opt out for subsequent handshakes only.
     // Direct connections and blind relay remain available; enabled by default.
     void set_holepunch_enabled(bool enabled) { holepunch_enabled_ = enabled; }
@@ -313,6 +321,7 @@ private:
     std::vector<OnConnectionCb> connection_listeners_;
     FirewallCb firewall_;
     AsyncFirewallCb firewall_async_;
+    std::shared_ptr<RelayThroughSelector> relay_through_selector_;
     HolepunchCb holepunch_cb_;
     bool holepunch_enabled_ = true;
     OnListeningCb on_listening_cb_;
@@ -462,6 +471,7 @@ private:
     // Shared by the sync firewall path (called inline from
     // on_peer_handshake) and the async firewall path (called from the
     // user completion callback).
+    std::optional<peer_connect::RelayThroughInfo> select_relay_through_();
     void on_handshake_result(
         uint32_t hp_id,
         std::string noise_key,

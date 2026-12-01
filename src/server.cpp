@@ -566,17 +566,6 @@ void Server::on_peer_handshake(const std::vector<uint8_t>& noise,
     // fed addresses4 above, so the three can never disagree.
     bool has_remote_addr = ourRemoteAddr.has_value();
 
-    // Phase E: Generate relay token if relayThrough is configured
-    // JS: server.js:350-352 — if (relayThrough) hs.relayToken = relay.token()
-    std::optional<peer_connect::RelayThroughInfo> relay_through_info;
-    if (relay_through.has_value()) {
-        peer_connect::RelayThroughInfo rt;
-        rt.version = 1;
-        rt.public_key = *relay_through;
-        rt.token = blind_relay::generate_token();
-        relay_through_info = rt;
-    }
-
     // Phase 1 of the handshake — decode Noise msg1 + extract the
     // client's payload. Keep the NoiseIK responder alive inside the
     // returned PendingHandshake so we can finalise with an async
@@ -615,7 +604,6 @@ void Server::on_peer_handshake(const std::vector<uint8_t>& noise,
         //       to skip the wasted Noise send + UDX id allocation.
         auto pending_shared = std::make_shared<server_connection::PendingHandshake>(
             std::move(*pending));
-        auto relay_through_shared = relay_through_info;
         auto fired_once = std::make_shared<bool>(false);
         std::weak_ptr<bool> weak_alive = alive_;
 
@@ -642,7 +630,7 @@ void Server::on_peer_handshake(const std::vector<uint8_t>& noise,
                         pending_shared->remote_payload, peer_address,
                         [this, weak_alive, fired_once, weak_pending,
                          hp_id, noise_key, peer_address, has_remote_addr, relayed,
-                         from_address, relay_through_shared, our_addrs,
+                         from_address, our_addrs,
                          relay_infos, reply_fn](bool reject) mutable {
             // (2) Once-guard.
             if (*fired_once) return;
@@ -657,26 +645,33 @@ void Server::on_peer_handshake(const std::vector<uint8_t>& noise,
             auto pending_shared = weak_pending.lock();
             if (!pending_shared || !pending_handshakes_.contains(hp_id)) return;
 
+            auto relay_through_info = reject ? std::nullopt : select_relay_through_();
+            if (!*alive || closed_ || suspended_ || !pending_handshakes_.contains(hp_id)) return;
+
             auto res = server_connection::finalize_handshake(
                 std::move(*pending_shared), hp_id,
                 our_addrs, relay_infos, reject,
-                has_remote_addr, relay_through_shared,
+                has_remote_addr, relay_through_info,
                 reusable_socket);
             // Relay hint for the session punch socket (Task 4 consumes it).
             if (res) res->handshake_relay_addr = from_address;
             on_handshake_result(hp_id, noise_key, peer_address, has_remote_addr, relayed,
-                                relay_through_shared, reply_fn, std::move(res));
+                                relay_through_info, reply_fn, std::move(res));
         });
         return;
     }
 
     // Sync path — either no firewall (reject=false) or the legacy
     // synchronous FirewallCb.
+    const auto alive = alive_;
     bool rejected = false;
     if (firewall_) {
         rejected = firewall_(pending->remote_public_key,
                              pending->remote_payload, peer_address);
     }
+    if (!*alive || closed_ || suspended_) return;
+    auto relay_through_info = rejected ? std::nullopt : select_relay_through_();
+    if (!*alive || closed_ || suspended_) return;
 
     auto result = server_connection::finalize_handshake(
         std::move(*pending), hp_id,
@@ -688,6 +683,18 @@ void Server::on_peer_handshake(const std::vector<uint8_t>& noise,
 
     on_handshake_result(hp_id, noise_key, peer_address, has_remote_addr, relayed,
                         relay_through_info, reply_fn, std::move(result));
+}
+
+std::optional<peer_connect::RelayThroughInfo> Server::select_relay_through_() {
+    // JS: server.js:350-352 — choose once and generate a fresh token for this session.
+    const auto selector = relay_through_selector_;
+    auto public_key = selector ? (*selector)() : relay_through;
+    if (!public_key) return std::nullopt;
+    peer_connect::RelayThroughInfo info;
+    info.version = 1;
+    info.public_key = *public_key;
+    info.token = blind_relay::generate_token();
+    return info;
 }
 
 // JS parity: post-handshake work (send reply, rawStream wiring,

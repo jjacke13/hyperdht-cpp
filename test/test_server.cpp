@@ -326,6 +326,93 @@ TEST(Server, CompletedHandshakeDedupForOpenClient) {
     check_completed_handshake_dedup(true);
 }
 
+TEST(Server, RelaySelectorRunsOncePerAuthorizedHandshake) {
+    uv_loop_t loop;
+    ASSERT_EQ(uv_loop_init(&loop), 0);
+    {
+        rpc::RpcSocket socket(&loop, {});
+        ASSERT_EQ(socket.bind(0, "127.0.0.1"), 0);
+        router::Router router;
+        Server server(socket, router);
+        const auto keypair = noise::generate_keypair();
+        std::vector<udx_stream_t*> streams;
+        server.listen(keypair, [&](const ConnectionInfo& info) { streams.push_back(info.raw_stream); });
+
+        noise::PubKey fixed{}, first{}, second{};
+        fixed.fill(0x10);
+        first.fill(0x20);
+        second.fill(0x30);
+        server.relay_through = fixed;
+        unsigned selections = 0;
+        server.set_relay_through_selector([&]() -> std::optional<noise::PubKey> {
+            switch (++selections) {
+                case 1: return first;
+                case 2: return second;
+                default: return std::nullopt;
+            }
+        });
+        Server::FirewallDoneCb authorize;
+        server.set_firewall_async([&](const auto&, const auto&, const auto&, auto done) {
+            authorize = std::move(done);
+        });
+
+        const auto peer = compact::Ipv4Address::from_string("127.0.0.1", 5000);
+        std::vector<std::vector<uint8_t>> replies;
+        auto dispatch = [&](const ClientHs& handshake) {
+            const auto& encoded = *handshake.req.value;
+            auto msg = peer_connect::decode_handshake_msg(encoded.data(), encoded.size());
+            router.get(*handshake.req.target)->on_peer_handshake(msg.noise, peer, peer, true,
+                [&](std::vector<uint8_t> reply, udx_socket_t*) { replies.push_back(std::move(reply)); });
+        };
+        auto decode = [](const ClientHs& hs, const std::vector<uint8_t>& reply) {
+            auto payload = hs.noise->recv(reply.data(), reply.size());
+            EXPECT_TRUE(payload);
+            return payload ? peer_connect::decode_noise_payload(payload->data(), payload->size())
+                           : peer_connect::NoisePayload{};
+        };
+
+        auto rejected = make_handshake_request(keypair, peer_connect::FIREWALL_OPEN, 0x41);
+        dispatch(rejected);
+        EXPECT_EQ(selections, 0u);
+        authorize(true);
+        EXPECT_EQ(selections, 0u);
+        EXPECT_TRUE(replies.empty());
+
+        auto first_handshake = make_handshake_request(keypair, peer_connect::FIREWALL_OPEN, 0x42);
+        dispatch(first_handshake);
+        dispatch(first_handshake);
+        EXPECT_EQ(selections, 0u);
+        authorize(false);
+        EXPECT_EQ(selections, 1u);
+        ASSERT_EQ(replies.size(), 2u);
+        EXPECT_EQ(replies[0], replies[1]);
+        const auto first_choice = decode(first_handshake, replies[0]).relay_through;
+        ASSERT_TRUE(first_choice);
+        EXPECT_EQ(first_choice->public_key, first);
+
+        server.set_firewall(nullptr);
+        auto second_handshake = make_handshake_request(keypair, peer_connect::FIREWALL_OPEN, 0x43);
+        dispatch(second_handshake);
+        ASSERT_EQ(replies.size(), 3u);
+        const auto second_choice = decode(second_handshake, replies[2]).relay_through;
+        ASSERT_TRUE(second_choice);
+        EXPECT_EQ(second_choice->public_key, second);
+        EXPECT_NE(first_choice->token, second_choice->token);
+
+        auto no_relay = make_handshake_request(keypair, peer_connect::FIREWALL_OPEN, 0x44);
+        dispatch(no_relay);
+        ASSERT_EQ(replies.size(), 4u);
+        EXPECT_FALSE(decode(no_relay, replies[3]).relay_through);
+        EXPECT_EQ(selections, 3u);
+
+        for (auto* stream : streams) udx::destroy_stream_once(stream);
+        server.close(true, nullptr);
+        socket.close();
+        uv_run(&loop, UV_RUN_DEFAULT);
+    }
+    EXPECT_EQ(uv_loop_close(&loop), 0);
+}
+
 // server-1 — JS: server.js:251,258-261 + router.js:99. A firewall-rejected
 // handshake sends ZERO packets (silence, not a Noise error reply). The
 // rejected session stays for dedup — duplicate noise gets the same silence

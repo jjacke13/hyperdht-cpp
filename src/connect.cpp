@@ -28,8 +28,9 @@
 namespace hyperdht { struct ConnState; }
 struct ClientRawStreamCtx {
     std::weak_ptr<bool> alive;
-    std::function<void(udx_stream_t*, udx_socket_t*, const struct sockaddr*)> on_firewall;
     std::weak_ptr<hyperdht::ConnState> state;
+    void (*on_firewall)(std::shared_ptr<hyperdht::ConnState>, udx_socket_t*,
+                        const struct sockaddr*) = nullptr;
 };
 
 // Firewall callback for client-side rawStream. Fires when the server's
@@ -39,7 +40,9 @@ static int client_raw_stream_firewall(udx_stream_t* stream, udx_socket_t* socket
                                        const struct sockaddr* from) {
     auto* ctx = static_cast<ClientRawStreamCtx*>(stream->data);
     if (ctx && !ctx->alive.expired() && ctx->on_firewall) {
-        ctx->on_firewall(stream, socket, from);
+        if (auto state = ctx->state.lock()) {
+            ctx->on_firewall(std::move(state), socket, from);
+        }
     }
     return 0;
 }
@@ -215,8 +218,11 @@ struct ConnState {
     // Transfer rawStream ownership to result, cleaning up firewall ctx
     void take_raw_stream(ConnectResult& result) {
         if (raw_stream) {
-            // Detach context — stream's on_close will handle cleanup
-            raw_stream->data = nullptr;
+            // A firewall callback may be transferring this stream itself.
+            // It has its own state reference and no longer needs the context.
+            udx_stream_firewall(raw_stream, nullptr);
+            delete static_cast<ClientRawStreamCtx*>(std::exchange(raw_stream->data, nullptr));
+            raw_stream->on_finalize = [](udx_stream_t* stream) { delete stream; };
             result.raw_stream = raw_stream;
             raw_stream = nullptr;
         }
@@ -559,13 +565,11 @@ void HyperDHT::do_connect(const noise::PubKey& remote_pk,
     // we miss the server's first packet and fall through to holepunch.
     {
         auto* raw = new udx_stream_t;
-        auto* raw_ctx = new ClientRawStreamCtx{state->alive, nullptr, state};
-        std::weak_ptr<ConnState> weak_state = state;
-        raw_ctx->on_firewall = [weak_state](
-            udx_stream_t* stream, udx_socket_t* sock,
+        auto* raw_ctx = new ClientRawStreamCtx{state->alive, state};
+        raw_ctx->on_firewall = [](
+            std::shared_ptr<ConnState> st, udx_socket_t* sock,
             const struct sockaddr* from) {
-            auto st = weak_state.lock();
-            if (!st || st->completed) return;
+            if (st->completed) return;
 
             // Phase E: Skip relay traffic — don't treat relay packets as
             // a direct connection. JS: connect.js:124-126

@@ -632,7 +632,6 @@ TEST_P(PublicClientPassive, UsesAdvertisedFirewallSnapshot) {
     uv_loop_t loop;
     ASSERT_EQ(uv_loop_init(&loop), 0);
     bool payload_received = false;
-    loop.data = &payload_received;
     DhtOptions options;
     options.ephemeral = true;
     options.adaptive = false;
@@ -736,10 +735,13 @@ TEST_P(PublicClientPassive, UsesAdvertisedFirewallSnapshot) {
             EXPECT_EQ(conn.peer_address, server_addr);
             sockaddr_in addr{};
             uv_ip4_addr("127.0.0.1", server_addr.port, &addr);
+            EXPECT_EQ(conn.raw_stream->data, nullptr);
+            EXPECT_EQ(conn.raw_stream->on_firewall, nullptr);
+            conn.raw_stream->data = &payload_received;
             ASSERT_EQ(udx_stream_connect(conn.raw_stream, conn.udx_socket, 777,
                 reinterpret_cast<const sockaddr*>(&addr)), 0);
             udx_stream_read_start(conn.raw_stream, [](udx_stream_t* s, ssize_t n, const uv_buf_t* b) {
-                if (n > 0) *static_cast<bool*>(s->udx->loop->data) =
+                if (n > 0) *static_cast<bool*>(s->data) =
                     std::string(b->base, n) == "passive server payload";
             });
         }

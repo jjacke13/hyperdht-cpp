@@ -654,6 +654,7 @@ int SecretStreamDuplex::write(const uint8_t* data, size_t len,
         std::free(wreq);
         return rc;
     }
+    payload_submitted_ = true;
     return 0;
 }
 
@@ -850,6 +851,7 @@ void SecretStreamDuplex::handle_frame(std::vector<uint8_t> msg) {
 
     // Data frame — decrypt. decrypt() returns nullopt for suppressed empty
     // keepalives OR on auth failure; we treat both as "no message to deliver".
+    if (msg.size() >= ABYTES) payload_received_ = true;
     auto plain = crypto_.decrypt(msg.data(), msg.size());
     if (!plain.has_value()) return;
 

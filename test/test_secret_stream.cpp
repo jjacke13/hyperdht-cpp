@@ -717,8 +717,14 @@ TEST(SecretStreamDuplex, HandshakeAndBidirectionalWrite) {
 
     TestCtx ctx{&lb, &dup_i, &dup_r};
 
-    dup_i.on_connect([&]() { ctx.i_connected = true; });
-    dup_r.on_connect([&]() { ctx.r_connected = true; });
+    dup_i.on_connect([&]() {
+        EXPECT_FALSE(dup_i.has_exchanged_payload());
+        ctx.i_connected = true;
+    });
+    dup_r.on_connect([&]() {
+        EXPECT_FALSE(dup_r.has_exchanged_payload());
+        ctx.r_connected = true;
+    });
 
     dup_i.on_message([&](const uint8_t* d, size_t n) {
         ctx.i_received.assign(d, d + n);
@@ -781,6 +787,8 @@ TEST(SecretStreamDuplex, HandshakeAndBidirectionalWrite) {
     EXPECT_GT(dup_r.raw_bytes_written(), 90u);
     EXPECT_GT(dup_i.raw_bytes_read(), 90u);
     EXPECT_GT(dup_r.raw_bytes_read(), 90u);
+    EXPECT_TRUE(dup_i.has_exchanged_payload());
+    EXPECT_TRUE(dup_r.has_exchanged_payload());
 }
 
 TEST(SecretStreamDuplex, UdpMessageRoundTrip) {

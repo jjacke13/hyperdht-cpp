@@ -319,6 +319,10 @@ public:
     uint64_t raw_bytes_read()    const { return raw_bytes_read_; }
     uint64_t raw_bytes_written() const { return raw_bytes_written_; }
 
+    // JS rawBytesRead/rawBytesWritten predicate, excluding the setup header.
+    // Writes count when submitted, without waiting for a transport ACK.
+    bool has_exchanged_payload() const { return payload_received_ && payload_submitted_; }
+
     // Current timer values (delegates to internal SecretStream). Useful
     // for tests that verify `DuplexOptions::keep_alive_ms` was applied.
     uint64_t keep_alive_ms() const { return crypto_.keep_alive(); }
@@ -391,6 +395,8 @@ private:
     // Byte counters
     uint64_t raw_bytes_read_    = 0;
     uint64_t raw_bytes_written_ = 0;
+    bool payload_received_ = false;
+    bool payload_submitted_ = false;
 
     // Event callbacks
     OnConnectCb   on_connect_;

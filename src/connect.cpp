@@ -1205,10 +1205,9 @@ static void start_relay_path(std::shared_ptr<ConnState> state,
             [mux = state->relay->mux.get()](int) { mux->destroy(); });
 
         // Step 4: Create BlindRelayClient over the Protomux channel.
-        // JS: relay.Client.from(relaySocket, { id: relaySocket.publicKey })
-        std::vector<uint8_t> channel_id(
-            relay_result.remote_public_key.begin(),
-            relay_result.remote_public_key.end());
+        // JS: relaySocket.publicKey is the local key of the relay dial.
+        const auto& relay_dial_key = state->dht->default_keypair().public_key;
+        std::vector<uint8_t> channel_id(relay_dial_key.begin(), relay_dial_key.end());
         auto* channel = state->relay->mux->create_channel(
             blind_relay::PROTOCOL_NAME, channel_id, false);
         if (!channel) {

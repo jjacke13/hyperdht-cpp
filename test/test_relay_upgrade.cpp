@@ -869,6 +869,7 @@ struct FakeRelayPeer {
         hs_.rx_key = responder.rx_key();
         hs_.handshake_hash = responder.handshake_hash();
         hs_.public_key = kp_.public_key;
+        hs_.remote_public_key = responder.remote_public_key();
         hs_.is_initiator = false;
 
         // Deliberately AFTER the reply is on the wire and processed: udx hands
@@ -913,7 +914,7 @@ struct FakeRelayPeer {
 
     void open_relay_channel() {
         if (before_channel_open) before_channel_open(peer_udx_id_);
-        std::vector<uint8_t> id(kp_.public_key.begin(), kp_.public_key.end());
+        std::vector<uint8_t> id(hs_.remote_public_key.begin(), hs_.remote_public_key.end());
         auto* channel = mux_->create_channel(bl::PROTOCOL_NAME, id, false);
         ASSERT_NE(channel, nullptr);
         channel->add_message({[this, channel](const uint8_t* data, size_t len) {

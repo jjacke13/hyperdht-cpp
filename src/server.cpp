@@ -1004,10 +1004,9 @@ void Server::on_handshake_result(
                 });
             relay_duplex->on_close(
                 [mux = relay_mux.get()](int) { mux->destroy(); });
-            // BlindRelayClient on Protomux channel
-            std::vector<uint8_t> channel_id(
-                relay_result.remote_public_key.begin(),
-                relay_result.remote_public_key.end());
+            // JS: relaySocket.publicKey is the local key of the relay dial.
+            const auto& relay_dial_key = dht_ptr->default_keypair().public_key;
+            std::vector<uint8_t> channel_id(relay_dial_key.begin(), relay_dial_key.end());
             auto* channel = relay_mux->create_channel(
                 blind_relay::PROTOCOL_NAME, channel_id, false);
             if (!channel) {

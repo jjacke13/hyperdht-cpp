@@ -564,6 +564,22 @@ void holepunch_connect(rpc::RpcSocket& socket,
                        std::vector<peer_connect::RelayInfo>
                            fallback_relays = {});
 
+// The relay upgrade owns this weak cancellation handle while the stream lives.
+void holepunch_connect(rpc::RpcSocket& socket,
+                       const peer_connect::HandshakeResult& hs_result,
+                       const compact::Ipv4Address& relay_addr,
+                       const compact::Ipv4Address& peer_addr,
+                       uint32_t holepunch_id,
+                       uint32_t local_firewall,
+                       const std::vector<compact::Ipv4Address>& local_addresses,
+                       OnHolepunchCallback on_done, bool fast_open,
+                       udx_socket_t** pool_handle_out,
+                       std::shared_ptr<void>* pool_keepalive_out,
+                       socket_pool::SocketPool* birthday_pool,
+                       PunchStats* stats, HolepunchVetoFn veto,
+                       std::vector<peer_connect::RelayInfo> fallback_relays,
+                       std::function<void()>* cancel_out);
+
 // ---------------------------------------------------------------------------
 // Utility functions (JS: Holepuncher.localAddresses, Holepuncher.matchAddress)
 // ---------------------------------------------------------------------------

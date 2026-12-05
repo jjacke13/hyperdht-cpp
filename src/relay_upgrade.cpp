@@ -6,6 +6,7 @@
 #include "hyperdht/relay_upgrade.hpp"
 
 #include <cstring>
+#include <utility>
 
 #include "hyperdht/secret_stream.hpp"  // reach ctx via stream->data → Duplex
 
@@ -152,6 +153,8 @@ void UpgradeContext::on_raw_activity() {
 void UpgradeContext::on_stream_closed() {
     alive_ = false;
     stream_ = nullptr;  // hazard 8 — never touch the dead stream again
+    // JS connect.js:105 — closing the stream also destroys its puncher.
+    if (auto cancel = std::exchange(cancel_punch_, {})) cancel();
     if (!relay_closed_) {
         relay_closed_ = true;
         auto d = std::move(relay_.destroy);

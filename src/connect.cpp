@@ -208,6 +208,7 @@ struct ConnState {
     }
     // True while holepunch_connect is running (JS: c.puncher && !destroyed).
     bool holepunch_in_flight = false;
+    std::function<void()> cancel_holepunch;
     void complete_error(int err) {
         if (completed) return;
         if (relay_in_flight()) return;    // JS: waiting for the relay
@@ -1052,7 +1053,7 @@ static void on_handshake_success(std::shared_ptr<ConnState> state,
         // connect-7 — JS opts.holepunch client veto (connect.js:296-307).
         state->holepunch_veto,
         // Finding M — beyond-JS Round-1 relay failover.
-        std::move(hp_fallbacks));
+        std::move(hp_fallbacks), &state->cancel_holepunch);
 }
 
 // ---------------------------------------------------------------------------
@@ -1306,6 +1307,7 @@ static void start_relay_path(std::shared_ptr<ConnState> state,
                             relay_refs->duplex->destroy(0);
                     };
                     upgrade->set_relay_owner(std::move(owner));
+                    upgrade->set_punch_cancel(std::move(state->cancel_holepunch));
                     result.upgrade = upgrade;   // consumer plumbs into the Duplex
                     state->upgrade = upgrade;   // holepunch callback triggers it
                 }

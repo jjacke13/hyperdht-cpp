@@ -1153,7 +1153,8 @@ TEST(ServerRelayEmit, NeverPunchStillPairsAndEmits) {
     run_server_relay_emit(true, false, true);
 }
 
-static void run_client_relay_emit(bool open_relay, bool fail_write = false) {
+static void run_client_relay_emit(bool open_relay, bool fail_write = false,
+                                  bool stall_punch = false) {
     using namespace ru_relay_emit;
 
     uv_loop_t loop;
@@ -1168,8 +1169,13 @@ static void run_client_relay_emit(bool open_relay, bool fail_write = false) {
     hyperdht::rpc::RpcSocket target(&loop, id);
     target.bind(0);
     auto target_addr = Ipv4Address::from_string("127.0.0.1", target.port());
+    unsigned punch_requests = 0;
     target.on_request([&](const msgs::Request& req) {
         if (answer_find_peer(target, req, target_kp.public_key)) return;
+        if (req.command == msgs::CMD_PEER_HOLEPUNCH) {
+            ++punch_requests;
+            if (stall_punch) return;
+        }
         msgs::Response resp;
         resp.tid = req.tid;
         resp.from.addr = req.from.addr;
@@ -1234,6 +1240,7 @@ static void run_client_relay_emit(bool open_relay, bool fail_write = false) {
     EXPECT_TRUE(done);
     EXPECT_EQ(completions, 1u);
     EXPECT_EQ(result.success, !fail_write);
+    if (stall_punch) EXPECT_GT(punch_requests, 0u);
     if (!fail_write) {
         EXPECT_EQ(result.peer_address, relay->ep_addr());
         EXPECT_TRUE(result.upgrade);
@@ -1249,11 +1256,15 @@ static void run_client_relay_emit(bool open_relay, bool fail_write = false) {
     silent.reset();
     target.close();
     uv_run(&loop, UV_RUN_DEFAULT);
-    uv_loop_close(&loop);
+    EXPECT_EQ(uv_loop_close(&loop), 0);
 }
 
 TEST(ClientRelayEmit, SendsPairAfterEncryptedControlStreamConnects) {
     run_client_relay_emit(false);
+}
+
+TEST(ClientRelayEmit, ClosingRelayedStreamCancelsPendingPunch) {
+    run_client_relay_emit(true, false, true);
 }
 
 TEST(ClientRelayEmit, OpenRelayPairsAfterEncryptedControlStreamConnects) {

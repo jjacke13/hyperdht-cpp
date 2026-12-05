@@ -25,6 +25,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <utility>
 
 namespace hyperdht {
 namespace secret_stream { class SecretStreamDuplex; }
@@ -119,6 +120,10 @@ public:
     // before attaching to the Duplex.
     void set_relay_owner(RelayOwner owner) { relay_ = std::move(owner); }
 
+    void set_punch_cancel(std::function<void()> cancel) {
+        cancel_punch_ = std::move(cancel);
+    }
+
     // Take over the punched pool socket's keepalive (doc hazard 3) so the
     // direct socket stays pinned for the emitted stream's whole life.
     //
@@ -169,6 +174,7 @@ private:
     bool relay_closed_    = false;
     bool alive_           = true;    // false after on_stream_closed()
     RelayOwner relay_;
+    std::function<void()> cancel_punch_;
     std::shared_ptr<void> socket_keepalive_;
 };
 

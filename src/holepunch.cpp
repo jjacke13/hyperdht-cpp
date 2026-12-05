@@ -1575,10 +1575,9 @@ struct PunchState {
         // raw pointer must remain valid. Clear the probe callback to break the
         // circular reference (pool callback → state → pool) so the PunchState
         // can be destroyed when all other refs drop.
-        if (pool && !result.success) {
-            pool->close();
-        } else if (pool) {
+        if (pool) {
             pool->on_holepunch_probe(nullptr);  // Break circular ref
+            if (!result.success) pool->close();
         }
 
         // Clear probe listener on main socket
@@ -1718,6 +1717,26 @@ void holepunch_connect(rpc::RpcSocket& socket,
                        PunchStats* stats,
                        HolepunchVetoFn veto,
                        std::vector<peer_connect::RelayInfo> fallback_relays) {
+    holepunch_connect(socket, hs_result, relay_addr, peer_addr, holepunch_id,
+                      local_firewall, local_addresses, std::move(on_done),
+                      fast_open, pool_handle_out, pool_keepalive_out, birthday_pool,
+                      stats, std::move(veto), std::move(fallback_relays), nullptr);
+}
+
+void holepunch_connect(rpc::RpcSocket& socket,
+                       const peer_connect::HandshakeResult& hs_result,
+                       const compact::Ipv4Address& relay_addr,
+                       const compact::Ipv4Address& peer_addr,
+                       uint32_t holepunch_id,
+                       uint32_t local_firewall,
+                       const std::vector<compact::Ipv4Address>& local_addresses,
+                       OnHolepunchCallback on_done, bool fast_open,
+                       udx_socket_t** pool_handle_out,
+                       std::shared_ptr<void>* pool_keepalive_out,
+                       socket_pool::SocketPool* birthday_pool,
+                       PunchStats* stats, HolepunchVetoFn veto,
+                       std::vector<peer_connect::RelayInfo> fallback_relays,
+                       std::function<void()>* cancel_out) {
 
     // Derive holepunchSecret from handshake hash
     // holepunchSecret = BLAKE2b-256(NS_PEER_HOLEPUNCH, key=handshake_hash)
@@ -1728,6 +1747,11 @@ void holepunch_connect(rpc::RpcSocket& socket,
                        hs_result.handshake_hash.data(), 64);
 
     auto state = std::make_shared<PunchState>();
+    if (cancel_out) {
+        *cancel_out = [weak = std::weak_ptr<PunchState>(state)]() {
+            if (auto active = weak.lock()) active->complete({});
+        };
+    }
     state->secure = std::make_shared<SecurePayload>(holepunch_secret);
     state->sleeper = std::make_shared<async_utils::Sleeper>(socket.loop());
     state->wait_sampler = std::make_shared<async_utils::Sleeper>(socket.loop());

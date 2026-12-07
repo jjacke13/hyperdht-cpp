@@ -2066,11 +2066,13 @@ void run_round1(std::shared_ptr<PunchState> state, Round1Ctx ctx) {
                         "(effective=%u)\n",
                         pool_fw_now, server_r1.firewall, effective_remote_fw);
 
-                // JS: abort if both sides are RANDOM (impossible to punch)
+                // JS connect.js:623-625 — double-random NATs trigger a relay retry.
                 if (effective_remote_fw >= peer_connect::FIREWALL_RANDOM &&
                     pool_fw_now >= peer_connect::FIREWALL_RANDOM) {
                     DHT_LOG("  [hp] Both sides RANDOM — cannot holepunch\n");
-                    state->complete({});
+                    HolepunchResult aborted;
+                    aborted.aborted = true;
+                    state->complete(aborted);
                     return;
                 }
 

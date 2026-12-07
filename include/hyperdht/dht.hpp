@@ -221,7 +221,7 @@ namespace ConnectError {
     constexpr int PEER_CONNECTION_FAILED = -3;  // JS: PEER_CONNECTION_FAILED — all relay handshakes failed
     constexpr int NO_ADDRESSES          = -4;  // Server replied but provided no connectable addresses
     constexpr int HOLEPUNCH_FAILED      = -5;  // JS: CANNOT_HOLEPUNCH — holepunch probing failed
-    constexpr int HOLEPUNCH_TIMEOUT     = -6;  // JS: HOLEPUNCH_ABORTED — passive wait timed out (OPEN fw)
+    constexpr int HOLEPUNCH_TIMEOUT     = -6;  // JS: HOLEPUNCH_ABORTED or HOLEPUNCH_DOUBLE_RANDOMIZED_NATS
     constexpr int RELAY_FAILED          = -7;  // JS: RELAY_ABORTED — blind relay pairing failed
     constexpr int SERVER_ERROR          = -8;  // JS: SERVER_ERROR / SERVER_INCOMPATIBLE — the
                                                // Noise-authenticated server replied with a terminal

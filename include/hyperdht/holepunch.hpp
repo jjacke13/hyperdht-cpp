@@ -91,10 +91,8 @@ HolepunchPayload decode_holepunch_payload(const uint8_t* data, size_t len);
 
 struct HolepunchResult {
     bool success = false;
-    // connect-7 — set (with success=false) when the caller's holepunch veto
-    // rejected the punch. JS: HOLEPUNCH_ABORTED('Client aborted holepunch')
-    // (connect.js:296-307). Lets connect.cpp map the failure to the
-    // HOLEPUNCH_ABORTED-equivalent error code instead of HOLEPUNCH_FAILED.
+    // A local veto or double-random NAT aborts the punch before probing.
+    // Both corresponding JS errors opt into Hyperswarm's relay retry.
     bool aborted = false;
     compact::Ipv4Address address;       // Peer's address to connect to
     uint32_t firewall = 0;              // Peer's firewall status

@@ -1015,9 +1015,8 @@ static void on_handshake_success(std::shared_ptr<ConnState> state,
             if (state->alive.expired() || !hp.success) {
                 // JS: maybeDestroyEncryptedSocket — hold off if a relay
                 // pairing is still in flight (relayThrough fallback).
-                // connect-7 — a veto abort maps to JS HOLEPUNCH_ABORTED,
-                // which C++ carries as HOLEPUNCH_TIMEOUT (same mapping as
-                // the passive-wait timeout).
+                // Use the existing relay-retry status for a local abort,
+                // including a veto and a double-random NAT classification.
                 state->complete_error(hp.aborted
                     ? ConnectError::HOLEPUNCH_TIMEOUT
                     : ConnectError::HOLEPUNCH_FAILED);

@@ -965,7 +965,7 @@ struct VetoScenarioResult {
 // answers Round 1 with a CONSISTENT-firewall server payload (+ token) and
 // answers a punching round with ERROR_ABORTED (to terminate quickly).
 // Six loopback DHT nodes answer the pool socket's sampling PINGs.
-VetoScenarioResult run_veto_scenario(bool veto_allows) {
+VetoScenarioResult run_veto_scenario(bool veto_allows, bool both_random = false) {
     uv_loop_t loop;
     uv_loop_init(&loop);
 
@@ -992,9 +992,18 @@ VetoScenarioResult run_veto_scenario(bool veto_allows) {
         auto n = std::make_unique<rpc::RpcSocket>(&loop, nid);
         n->bind(0);
         auto* np = n.get();
-        np->on_request([np](const messages::Request& req) {
+        np->on_request([np, both_random, i](const messages::Request& req) {
             if (req.internal && req.command == messages::CMD_PING) {
-                answer_ping(*np, req);
+                if (!both_random) {
+                    answer_ping(*np, req);
+                    return;
+                }
+                messages::Response resp;
+                resp.tid = req.tid;
+                resp.from.addr = req.from.addr;
+                resp.from.addr.port = static_cast<uint16_t>(40000 + i);
+                auto* socket = req.from_server ? np->socket_handle() : np->client_socket_handle();
+                np->udp_send(messages::encode_response(resp), req.from.addr, socket);
             }
         });
         routing::Node node;
@@ -1038,7 +1047,8 @@ VetoScenarioResult run_veto_scenario(bool veto_allows) {
 
         holepunch::HolepunchPayload reply;
         reply.error = peer_connect::ERROR_NONE;
-        reply.firewall = peer_connect::FIREWALL_CONSISTENT;
+        reply.firewall = both_random ? peer_connect::FIREWALL_RANDOM
+                                     : peer_connect::FIREWALL_CONSISTENT;
         reply.round = payload.round;
         if (payload.punching) {
             out.relay_saw_punching = true;
@@ -1130,6 +1140,15 @@ TEST(ConnectVeto, VetoTrueProceedsToPunchingRound) {
         << "punching round never reached the relay";
     EXPECT_FALSE(out.result.success);   // relay replied ERROR_ABORTED
     EXPECT_FALSE(out.result.aborted);   // remote abort, not a client veto
+}
+
+TEST(ConnectVeto, DoubleRandomNatAbortsBeforePunchingRound) {
+    auto out = run_veto_scenario(/*veto_allows=*/true, /*both_random=*/true);
+
+    EXPECT_FALSE(out.veto_called);
+    EXPECT_FALSE(out.result.success);
+    EXPECT_TRUE(out.result.aborted);
+    EXPECT_FALSE(out.relay_saw_punching);
 }
 
 // ===========================================================================

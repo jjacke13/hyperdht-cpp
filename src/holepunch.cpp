@@ -1618,10 +1618,9 @@ void run_round1(std::shared_ptr<PunchState> state, Round1Ctx ctx);
 // ---------------------------------------------------------------------------
 // fail_round1 — the Round-1 leg through this relay produced nothing usable.
 //
-// JS connect.js:265-274 wraps probeRound in a try/catch whose only action is
-// "TODO: we should retry here with some of the other relays, bail for now".
-// Everything that *throws* out of probeRound lands here: the relay request
-// failing (timeout / bad reply, router.js:190 BAD_HOLEPUNCH_REPLY), an
+// JS 6.29.1 stops at the first relay failure (connect.js:265-274).
+// Native relay failover handles a failed relay request (timeout or
+// BAD_HOLEPUNCH_REPLY, router.js:190), an
 // undecryptable payload (HOLEPUNCH_INVALID, connect.js:523), and a remote
 // error code (REMOTE_ABORTED, connect.js:535). The paths that instead
 // `abort()` and return null — double-random NATs, probe timeout — are NOT
@@ -2042,16 +2041,13 @@ void run_round1(std::shared_ptr<PunchState> state, Round1Ctx ctx) {
 
             // JS connect.js:578 does `c.puncher.nat.add(reply.to, reply.from)`
             // here. No explicit call is needed: this reply arrived on the pool
-            // socket, and PoolSocket::handle_message already feeds every
-            // response's wire `to` field to the same sampler (see the
-            // nat_sampler_.add() above) — a broader equivalent, since it
-            // covers every response rather than just the holepunch reply.
+            // socket. PoolSocket::handle_message samples the wire `to`
+            // field of responses matching the transaction and destination.
 
             // ------------------------------------------------------------------
-            // Everything from here on (analyze, retry, post-R1 probe, Round 2)
-            // depends on accurate post-sampling pool NAT classification — JS
-            // parity for `await this.nat.analyzing` (holepuncher.js:86).
-            // Wrap in a `proceed` lambda gated on sampling completion.
+            // Delay analysis and Round 2 until sampling settles, enough
+            // observations arrive, or the bounded wait expires. The
+            // timeout path uses the best classification available.
             // ------------------------------------------------------------------
             auto proceed = [state, ctx, server_r1, server_addrs,
                             our_addr, effective_remote_fw]() mutable {
@@ -2351,7 +2347,7 @@ void run_round1(std::shared_ptr<PunchState> state, Round1Ctx ctx) {
             // either the on_done flag fired OR we already have ≥ MIN_SAMPLES
             // samples, dispatch immediately. Otherwise poll every 100 ms,
             // capped at 2 s wall-clock so we don't hang on a stuck sampler.
-            // Mirrors JS `await this.nat.analyzing` (holepuncher.js:86).
+            // JS awaits nat.analyzing. The native wait has a deadline.
             constexpr int MIN_SAMPLES = 4;
             if (state->pool_sampling_done ||
                 state->pool->nat_sampler().sampled() >= MIN_SAMPLES) {

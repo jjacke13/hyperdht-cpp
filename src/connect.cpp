@@ -870,12 +870,9 @@ static void on_handshake_success(std::shared_ptr<ConnState> state,
         }
     }
 
-    // Finding M — the rest of the announce record, kept as failover legs for
-    // Round 1. JS picks one relay and gives up (connect.js:271 "TODO: we
-    // should retry here with some of the other relays"); in the field one
-    // relay behind an endpoint-dependent NAT was silent to the client while
-    // its keepalives kept it healthy from the server's side, making every
-    // connect fail -5 with no recovery on either end.
+    // Keep the remaining relays for Round 1 failover. A relay that still
+    // answers the server's keepalives can be unreachable from this client.
+    // JS 6.29.1 stops at the first relay failure (connect.js:265-274).
     //
     // Each entry keeps its OWN peer_address: `relays[i]` is a live
     // server<->relay UDP session, not merely an address, and the relay

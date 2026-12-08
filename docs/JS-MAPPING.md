@@ -143,7 +143,7 @@ hyperdht/
 ├── index.js                    ✅ dht.hpp / dht.cpp
 ├── lib/
 │   ├── announcer.js            ✅ announcer.hpp / announcer.cpp
-│   ├── connect.js              ✅ dht.cpp (do_connect) + peer_connect.hpp/cpp
+│   ├── connect.js              ✅ connect.cpp + peer_connect.hpp/cpp
 │   ├── connection-pool.js      ✅ connection_pool.hpp / connection_pool.cpp
 │   ├── constants.js            ⬜ inline in headers (FIREWALL_*, MODE_*, ERROR_*)
 │   ├── crypto.js               ⬜ libsodium direct calls
@@ -159,9 +159,8 @@ hyperdht/
 │                                 / immutable_{put,get}) + LRU + GC timer.
 │                                 Separately, rpc.cpp owns the
 │                                 ephemeral↔persistent node-state toggle.
-│                                 JS `bumps` cache for refresh-chain is
-│                                 intentionally deferred (see JS-PARITY-GAPS).
-│   ├── raw-stream-set.js       ⬜ not needed (no raw stream tracking in C++)
+│                                 Announcement bumps use a bounded cache.
+│   ├── raw-stream-set.js       ⬜ caller-owned API streams and UDX teardown
 │   ├── refresh-chain.js        🚫 unused in hyperdht 6.29.1
 │   ├── router.js               ✅ router.hpp / router.cpp
 │   ├── secure-payload.js       ✅ holepunch.cpp (SecurePayload class)

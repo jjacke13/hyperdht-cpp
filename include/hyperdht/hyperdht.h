@@ -118,10 +118,10 @@ typedef struct {
      *     peers so subsequent lookup/announce calls have something to
      *     walk from. Matches JS `new DHT()` default behaviour.
      *
-     * 0 = skip the walk. Caller is responsible for populating the
-     *     routing table some other way (pre-seeded `opts.nodes`,
-     *     loopback test peers, etc.). This is the existing default and
-     *     preserves offline-test behaviour.
+     * 0 = omit public seeds at bind time. The initial walk still runs,
+     *     and completes without sending if it has no seeds or routing
+     *     entries. Some later queries and NAT sampling have public
+     *     fallback paths independent of this flag.
      */
     int use_public_bootstrap;
 

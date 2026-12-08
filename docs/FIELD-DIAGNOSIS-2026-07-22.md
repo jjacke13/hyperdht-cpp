@@ -1,5 +1,8 @@
 # Field diagnosis: nospoon connect failures, 2026-07-22
 
+> Historical field report. Findings apply to the observed sessions and
+> checkout below. See the [current worklist](TODO.md) for remaining checks.
+
 Answer to `HANDOFF-NOSPOON-FIELD-2026-07-22.md`. Root-caused from three parallel
 code traces (announcer lifecycle, NAT-sampler classification, punch abort/retry)
 plus the operator's follow-up field data. All file:line refs at HEAD `2d54afb`.

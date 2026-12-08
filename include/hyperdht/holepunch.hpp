@@ -545,15 +545,9 @@ void holepunch_connect(rpc::RpcSocket& socket,
                        // the relay already passed as `relay_addr`. Empty =
                        // single attempt.
                        //
-                       // JS asks for exactly this and does not do it:
-                       // connect.js:271 "TODO: we should retry here with some
-                       // of the other relays, bail for now". Field-observed
-                       // (Finding M): one relay behind an endpoint-dependent
-                       // NAT is unreachable from the client while looking
-                       // perfectly healthy to the server (its keepalives ride
-                       // the server's own mapping), so the announcer cannot
-                       // evict it. Without failover that single dead entry is
-                       // a permanent -5 for every client — 81/81 in the field.
+                       // Native Round 1 retries when the selected relay is
+                       // unreachable from the client. JS 6.29.1 stops at
+                       // the first relay failure (connect.js:265-274).
                        //
                        // Each entry carries its OWN peer_address: `relays[i]`
                        // is a live server<->relay UDP session, not just an

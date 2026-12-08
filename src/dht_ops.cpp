@@ -489,8 +489,7 @@ std::shared_ptr<query::Query> immutable_get(rpc::RpcSocket& socket,
 // C++ diffs from JS:
 //   - JS supports `opts.signMutable` so callers can plug in custom signers
 //     (HSM, hardware keys, etc). C++ always uses libsodium directly via
-//     `announce_sig::sign_mutable`. A signer-injection hook is tracked
-//     under docs/JS-PARITY-GAPS.md.
+//     `announce_sig::sign_mutable`.
 // ---------------------------------------------------------------------------
 
 std::shared_ptr<query::Query> mutable_put(rpc::RpcSocket& socket,

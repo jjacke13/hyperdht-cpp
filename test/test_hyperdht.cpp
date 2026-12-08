@@ -1302,9 +1302,8 @@ TEST(HyperDHT, StorageTargetDerivationMatchesJS) {
 // ---------------------------------------------------------------------------
 // §6 — ConnectOptions: keypair, fast_open, local_connection
 //
-// These are smoke tests for the option surface. Full end-to-end validation
-// of the LAN shortcut and fast-open pre-probe requires a live peer and is
-// covered by the manual live-test checklist in docs/JS-PARITY-GAPS.md.
+// These assert option defaults. test_connect_paths.cpp exercises the
+// connection paths with loopback peers.
 // ---------------------------------------------------------------------------
 
 TEST(HyperDHT, ConnectOptionsDefaults) {

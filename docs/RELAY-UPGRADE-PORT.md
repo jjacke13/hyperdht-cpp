@@ -1,5 +1,10 @@
 # Relay→Direct Upgrade Port (JS PR #266 family)
 
+> Historical design notes. The native upgrade is implemented in
+> [`relay_upgrade.cpp`](../src/relay_upgrade.cpp), with later fixes in
+> [connect](../src/connect.cpp) and [server](../src/server.cpp).
+> The [current worklist](TODO.md) tracks remaining field verification.
+
 Design doc for porting the JS relay→direct upgrade handoff + relayed keepalive
 into hyperdht-cpp. Distilled 2026-07-08 from two research passes: a mechanical
 spec of upstream PR #266 and a full flow map of the 6.29.1 reference in

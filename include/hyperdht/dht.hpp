@@ -78,10 +78,11 @@ struct DhtOptions {
     //
     // DELIBERATE DIVERGENCE (dhttop-3): JS defaults `opts.bootstrap` to the 3
     // public BOOTSTRAP_NODES (constants.js) and auto-joins the public network
-    // at construction. C++ leaves this EMPTY by default and does NOT
-    // auto-bootstrap — embedded / library targets must not silently join the
-    // public DHT. Empty here means "no bootstrap walk". Callers who want JS's
-    // default behaviour must opt in explicitly:
+    // at construction. C++ leaves this list empty by default. bind() still
+    // runs its initial walk using the configured seeds or routing table. An
+    // empty list does not supply public seeds for that walk. Later queries
+    // and NAT sampling have separate fallback rules. To seed from public
+    // nodes at bind time:
     //   opts.bootstrap = HyperDHT::default_bootstrap_nodes();
     std::vector<compact::Ipv4Address> bootstrap;
 
@@ -834,9 +835,7 @@ public:
     //
     // `min_seq` filters out results with lower seq (JS `opts.seq`).
     // `latest == true` (default): returns the highest-seq valid reply.
-    // `latest == false`: returns the first valid reply. NOTE: deferred early
-    // termination — the C++ version still walks the full query. Tracked as
-    // a §9 query-engine follow-up in docs/JS-PARITY-GAPS.md.
+    // `latest == false`: returns the first valid reply after the walk settles.
     //
     // The optional `on_value` callback fires once per verified reply during
     // the walk, matching JS `for await (const node of query)`.

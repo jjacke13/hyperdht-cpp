@@ -240,12 +240,9 @@ HyperDHT::~HyperDHT() {
 // C++ diffs from JS:
 //   - DELIBERATE DIVERGENCE (dhttop-3): JS DHT auto-bootstraps at construction
 //     against the built-in public BOOTSTRAP_NODES unless the caller passes
-//     `opts.bootstrap === false`. C++ instead keeps the bootstrap list empty
-//     by default and only runs the walk when `opts.bootstrap` is non-empty —
-//     embedded / library targets must not silently auto-join the public
-//     network (and existing offline tests rely on this). Callers who want JS's
-//     default behaviour opt in with `opts.bootstrap =
-//     HyperDHT::default_bootstrap_nodes()` explicitly.
+//     `opts.bootstrap === false`. C++ runs the walk at bind time, with an
+//     empty seed list by default. Callers can supply public seeds with
+//     `opts.bootstrap = HyperDHT::default_bootstrap_nodes()`.
 //   - JS runs up to two bootstrap passes to drive NAT detection in the
 //     same flow. C++ runs exactly one; NAT detection is the separate §15
 //     follow-up.
@@ -279,9 +276,9 @@ int HyperDHT::bind() {
     // periodic timer + diff, matching JS `udx.watchNetworkInterfaces()`.
     start_interface_watcher();
 
-    // §AUDIT-6: construct the socket pool for route caching. Peers
-    // that connected successfully get stored as routes — reconnects
-    // skip findPeer entirely. JS: connect.js:177 + socket-pool.js.
+    // JS connect.js:177 + socket-pool.js — the pool can cache successful
+    // routes when both peers opt into reuse. A reconnect tries a cached
+    // route before starting normal discovery.
     socket_pool_ = std::make_unique<socket_pool::SocketPool>(
         loop_, socket_->udx_handle(), opts_.host);
 
@@ -309,8 +306,8 @@ int HyperDHT::bind() {
     // `bootstrapped_` — which is what un-gates the whole background tick
     // (ping_some, refresh, NAT recheck, persistent transition). Gating the walk
     // on a non-empty seed list left such nodes stuck un-bootstrapped forever.
-    // This does NOT auto-join the public network (dhttop-3 divergence stands):
-    // an empty list still contacts nobody.
+    // The initial walk does not add public seeds implicitly. With neither
+    // seeds nor routing entries it sends no requests.
     start_bootstrap_walk();
 
     return 0;
@@ -459,9 +456,8 @@ int HyperDHT::connect_raw_stream(const ConnectResult& base,
 //     set for cleanup on destroy.
 //
 // C++ diffs from JS:
-//   - No tracking set. The existing connect/holepunch paths manage raw
-//     stream lifetime through their own state structs; a global tracking
-//     set would duplicate that work without a clear benefit.
+//   - Connect and holepunch operations manage their own pending stream
+//     state. DHT shutdown drains the underlying UDX instance.
 //   - The caller owns the returned `udx_stream_t*` and must destroy it
 //     (either directly or by handing it to a `SecretStreamDuplex`).
 // ---------------------------------------------------------------------------

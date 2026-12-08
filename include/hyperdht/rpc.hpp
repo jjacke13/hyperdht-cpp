@@ -162,7 +162,7 @@ public:
     uint16_t port() const;
 
     // Send a request and register response handler.
-    // Returns the transaction ID, or 0 on failure (congestion full and queued).
+    // Returns a transaction ID for sent or queued requests, or 0 if rejected.
     uint16_t request(const messages::Request& req,
                      OnResponseCallback on_response,
                      OnTimeoutCallback on_timeout = nullptr);

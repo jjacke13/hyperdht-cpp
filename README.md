@@ -23,8 +23,8 @@ Wire-compatible with JS `hyperdht@6.29.1`. Live-tested in both directions on the
 
 | | |
 |---|---|
-| **Tests** | 731 unit + 6 live, ASAN/UBSan clean |
-| **API parity** | Wire-compatible with JS `hyperdht@6.29.1`; behavioural parity ~93% and tracked openly in [docs/TODO.md](docs/TODO.md) ([original audit](docs/archive/JS-PARITY-GAPS.md)) |
+| **Tests** | Native unit and live tests, JS interoperability fixtures, and fuzz harnesses |
+| **Parity** | Targets JS `hyperdht@6.29.1`. See the [current worklist](docs/TODO.md) for known differences and verification limits. |
 | **Languages** | C++ / C / Python / Rust / Kotlin (Swift, Go via the C API) |
 | **Platforms** | Linux, macOS, Windows, Android, ESP32 |
 
@@ -50,7 +50,7 @@ recipe, Docker, linking, and troubleshooting. Docker builds the pinned sources t
 | | |
 |---|---|
 | [Build instructions](docs/BUILDING.md) | Linux, macOS, Windows, Docker, Nix — deps, compile, link, troubleshoot |
-| [C API reference](docs/C-API.md) | 90 functions, opaque-pointer pattern, callback-based async |
+| [C API reference](docs/C-API.md) | Opaque handles and callback-based async |
 | [C++ API reference](docs/CPP-API.md) | RAII wrappers, error codes, single-threaded event loop |
 | [Rust wrapper](docs/BUILDING-RUST.md) | `hyperdht-sys` (bindgen) + safe `hyperdht` crate, async/await API |
 | [Python examples](examples/python/) | Server, client, 22 wrapper tests |
@@ -58,17 +58,23 @@ recipe, Docker, linking, and troubleshooting. Docker builds the pinned sources t
 | [Android example](examples/android/) | Kotlin/JNI wrapper with echo test app |
 | [Wire protocol spec](PROTOCOL.md) | Reverse-engineered from JS, 12 sections |
 | [JS name mapping](docs/JS-MAPPING.md) | Side-by-side: `createServer` -> `create_server` -> `hyperdht_server_create` |
-| [Worklist](docs/TODO.md) | Single source of truth: open parity findings, hardening, field diagnoses |
+| [Worklist](docs/TODO.md) | Open parity and hardening work, with links to earlier audits |
 
 ## Bootstrap nodes
 
-The public HyperDHT network (same nodes the JS ecosystem uses):
+The public HyperDHT endpoints match JS 6.29.1. The native library stores
+their IPv4 addresses in [`default_bootstrap_nodes()`](src/dht.cpp).
 
 ```
 node1.hyperdht.org:49737
 node2.hyperdht.org:49737
 node3.hyperdht.org:49737
 ```
+
+Opt in to public seeds at bind time with
+`opts.bootstrap = HyperDHT::default_bootstrap_nodes()` in C++
+or `use_public_bootstrap = 1` in C. An empty bind-time seed list still
+allows some later queries and sparse NAT sampling to use public fallbacks.
 
 ## Contributing
 

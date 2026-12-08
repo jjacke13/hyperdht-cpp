@@ -59,7 +59,7 @@ Query::Query(rpc::RpcSocket& socket, const routing::NodeId& target,
 // top-up automatically. Callers with a sparse routing table must prime the
 // query by calling `add_bootstrap()` before `start()`. This is a deliberate
 // split so that `Query` does not need to reach through the DHT class for
-// bootstrap resolution. See docs/JS-PARITY-GAPS.md bootstrap-walk note.
+// bootstrap resolution.
 void Query::start() {
     // JS query.js:50-62: caller seeds are pushed in reverse so the closest
     // entry ends up on top of the LIFO pending stack. seeding_pre_ lets these

@@ -6,19 +6,24 @@ This document maps between the JS HyperDHT API and our C/C++ equivalents.
 
 **JavaScript:**
 ```js
-const dht = new HyperDHT({ port: 0, bootstrap: [...] })
+const dht = new HyperDHT()
 await dht.ready()
 ```
 
 **C++:**
 ```cpp
-hyperdht::HyperDHT dht(&loop, { .port = 0 });
+hyperdht::DhtOptions opts;
+opts.bootstrap = hyperdht::HyperDHT::default_bootstrap_nodes();
+hyperdht::HyperDHT dht(&loop, opts);
 dht.bind();
 ```
 
 **C:**
 ```c
-hyperdht_t* dht = hyperdht_create(&loop, NULL);
+hyperdht_opts_t opts;
+hyperdht_opts_default(&opts);
+opts.use_public_bootstrap = 1;
+hyperdht_t* dht = hyperdht_create(&loop, &opts);
 hyperdht_bind(dht, 0);
 ```
 
@@ -206,19 +211,17 @@ hyperdht_free(dht);
 | Aspect | JavaScript | C/C++ |
 |--------|-----------|-------|
 | Async model | `async/await` + event emitters | Callbacks + `uv_run()` event loop |
-| Memory | Garbage collected | Manual: `create` → `destroy` → `uv_run` → `free` |
-| Streams | `socket.write()` / `socket.on('data')` | Raw keys provided; build stream layer on top |
+| Memory | Garbage collected | Destroy and drain the loop before releasing C++ ownership or freeing the C handle |
+| Streams | `socket.write()` / `socket.on('data')` | Encrypted stream classes in C++ and opaque encrypted stream handles in C |
 | Error handling | Exceptions + error events | Return codes (0 = success, negative = error) |
 | Thread safety | Single-threaded (Node.js) | Single-threaded (libuv) — same model |
 | Protomux | Built-in channel multiplexing | Available but separate (`protomux.hpp`) |
 
-## What's NOT in the C/C++ API (yet)
+## Stream and query API differences
 
-- **Readable/Writable streams in C/C++**: JS gives you a `socket` object with `.write()` and `.on('data')`. Our C/C++ API gives you the encryption keys and peer address — you build the UDX stream + SecretStream on top. The building blocks are there (`udx.hpp`, `secret_stream.hpp`), but there's no convenience wrapper at the C/C++ level.
-  - **Note**: the Python wrapper (`wrappers/python/hyperdht`) *does*
-    provide the JS-style API. `dht.connect_stream(pk, on_open, on_data,
-    on_close, on_error)` returns a stream you can `.write()` to
-    immediately — queued writes flush after `on_open` fires. See
-    `wrappers/python/example.py`.
-- **`dht.lookup()` as async iterator**: JS uses `for await (const node of query)`. C++ uses callbacks on the `Query` object. `Query::destroy()` equivalents JS's early `return` from the loop.
-- **`dht.findPeer()` as async iterator**: Same — callbacks instead of iterator.
+- C++ connect and listen can return transport information for constructing a
+  `SecretStreamDuplex`. C offers `hyperdht_stream_open` and
+  `hyperdht_connect_and_open_stream`. Both surfaces use callbacks.
+  See the [C++ API](CPP-API.md) and [C API](C-API.md).
+- JS lookup and findPeer return async iterators. Native queries use reply and
+  completion callbacks. Destroying a C++ query stops iteration through replies.

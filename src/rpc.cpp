@@ -148,8 +148,7 @@ RpcSocket::RpcSocket(uv_loop_t* loop, const routing::NodeId& local_id)
     udx_socket_init(&udx_, &client_socket_, nullptr);
     client_socket_.data = this;
 #ifndef HYPERDHT_EMBEDDED
-    // EMBEDDED (ESP32): single-socket build. Skip server_socket_ init —
-    // node never goes persistent, never passes firewall probe.
+    // Desktop builds use a separate server socket for persistence probes.
     udx_socket_init(&udx_, &server_socket_, nullptr);
     server_socket_.data = this;
 #endif
@@ -1297,10 +1296,8 @@ void RpcSocket::trigger_refresh() {
 // Idempotency: once `ephemeral_` has flipped to false, this is a no-op.
 void RpcSocket::check_persistent(OnStateCallback on_done) {
 #ifdef HYPERDHT_EMBEDDED
-    // ESP32 is always behind home WiFi NAT and never goes persistent. The
-    // firewall probe, persistent transition, and the second socket are all
-    // skipped on this build — see HYPERDHT_EMBEDDED in rpc.cpp::bind() and
-    // RpcSocket::active_socket().
+    // The embedded single-socket profile skips the firewall probe and
+    // persistent transition.
     if (on_done) on_done();
     return;
 #else

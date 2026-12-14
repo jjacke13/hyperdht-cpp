@@ -428,6 +428,34 @@ TEST(Holepuncher, DestroyFiresAbort) {
     uv_loop_close(&loop);
 }
 
+// Regression: connect's PunchState owns the puncher, and the puncher's
+// closures capture the PunchState. When destroy() cleared the closure holding
+// the last reference in place, ~Holepuncher ran mid-assignment and destroyed
+// that closure again (double free in ~Round1Ctx, seen on a real same-NAT
+// connect).
+TEST(Holepuncher, DestroyReleasingLastOwnerReferenceIsSafe) {
+    uv_loop_t loop;
+    uv_loop_init(&loop);
+
+    struct Owner { std::shared_ptr<Holepuncher> puncher; };
+    auto owner = std::make_shared<Owner>();
+    owner->puncher = std::make_shared<Holepuncher>(&loop, true);
+    std::weak_ptr<Owner> weak = owner;
+    Holepuncher* hp = owner->puncher.get();
+
+    std::vector<uint8_t> heap_state(64, 0xAB);  // like Round1Ctx: heap-owning captures
+    hp->on_reset([owner, heap_state]() {});
+    hp->on_abort([owner]() {});
+    owner.reset();
+    ASSERT_FALSE(weak.expired());
+
+    hp->destroy();  // fires on_abort, then drops on_reset_ (the last Owner ref)
+    EXPECT_TRUE(weak.expired());
+
+    uv_run(&loop, UV_RUN_DEFAULT);
+    EXPECT_EQ(uv_loop_close(&loop), 0);
+}
+
 TEST(Holepuncher, DestroyNoAbortIfConnected) {
     uv_loop_t loop;
     uv_loop_init(&loop);

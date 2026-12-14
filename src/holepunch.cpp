@@ -782,11 +782,22 @@ void Holepuncher::destroy() {
 
     // Break circular refs AFTER abort fires: these closures capture
     // PunchState shared_ptr, and PunchState owns us → cycle.
+    //
+    // Move them out before destroying them. One may hold the last PunchState
+    // reference; releasing it deletes this Holepuncher. Clearing a member in
+    // place (`on_reset_ = nullptr`) let ~Holepuncher destroy the same closure
+    // a second time mid-assignment (double free, seen on real NATs). The
+    // locals die at scope exit, after the last access to `this`.
+    auto send_fn = std::move(send_fn_);
+    auto send_ttl_fn = std::move(send_ttl_fn_);
+    auto on_connect = std::move(on_connect_);
+    auto on_abort = std::move(on_abort_);
+    auto on_reset = std::move(on_reset_);  // holepunch_connect wires this capturing PunchState
     send_fn_ = nullptr;
     send_ttl_fn_ = nullptr;
     on_connect_ = nullptr;
     on_abort_ = nullptr;
-    on_reset_ = nullptr;  // holepunch_connect wires this capturing PunchState
+    on_reset_ = nullptr;
 }
 
 // ---------------------------------------------------------------------------
@@ -1513,7 +1524,7 @@ HolepunchMessage decode_holepunch_msg(const uint8_t* data, size_t len) {
 
 namespace {
 
-struct PunchState {
+struct PunchState : std::enable_shared_from_this<PunchState> {
     std::shared_ptr<SecurePayload> secure;
     std::shared_ptr<Holepuncher> puncher;
     std::shared_ptr<PoolSocket> pool;  // JS: dht._socketPool.acquire()
@@ -1554,6 +1565,9 @@ struct PunchState {
     void complete(const HolepunchResult& result) {
         if (completed) return;
         completed = true;
+        // puncher->destroy() below releases closures that capture this state;
+        // they may hold the last reference. Stay alive until we return.
+        auto self = shared_from_this();
 
         // Destroy puncher (stops timer, releases holders, clears callbacks).
         // Don't call close() — destroy() handles cleanup, and close()

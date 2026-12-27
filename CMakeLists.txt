@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 project(hyperdht-cpp
-    VERSION 0.6.0
+    VERSION 0.7.0
     LANGUAGES C CXX
     DESCRIPTION "C++ reimplementation of HyperDHT"
 )
@@ -96,7 +96,12 @@ set(UDX_SOURCES
     deps/libudx/src/win_filter_f64.c
 )
 if(WIN32)
-    list(APPEND UDX_SOURCES deps/libudx/src/io_win.c)
+    # Winsock requires const char * for both MTU options (Clang 22).
+    configure_file(deps/libudx/src/io_win.c io_win.c.in COPYONLY)
+    file(READ "${CMAKE_CURRENT_BINARY_DIR}/io_win.c.in" udx_win)
+    string(REPLACE "_MTU_DISCOVER, &val," "_MTU_DISCOVER, (const char *)&val," udx_win "${udx_win}")
+    file(CONFIGURE OUTPUT io_win.c CONTENT "${udx_win}" @ONLY)
+    list(APPEND UDX_SOURCES "${CMAKE_CURRENT_BINARY_DIR}/io_win.c")
 else()
     list(APPEND UDX_SOURCES deps/libudx/src/io_posix.c)
 endif()
